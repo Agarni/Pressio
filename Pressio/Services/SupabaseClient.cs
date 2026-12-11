@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 
 namespace Pressio.Services;
 
-public sealed record AuthResult(bool Success, string? Error, bool NeedsEmailConfirmation = false);
+public sealed record AuthResult(bool Success, string? Error, bool NeedsEmailConfirmation = false, bool SessionInvalid = false);
 
 /// <summary>Cliente Supabase (Auth e-mail+senha + snapshot de sync via PostgREST). Credenciais ficam em Settings, fora do Git.</summary>
 public sealed class SupabaseClient
@@ -48,17 +48,49 @@ public sealed class SupabaseClient
 
     public async Task<AuthResult> RefreshAsync()
     {
-        if (string.IsNullOrEmpty(RefreshToken)) return new(false, "Sessão expirada. Entre novamente.");
+        // Reaproveita o access token enquanto válido: evita rotacionar o refresh token a cada sync.
+        // No Supabase o refresh token só pode ser usado uma vez; rotacionar demais (ou entre
+        // dispositivos) pode disparar a detecção de reuso e encerrar a sessão inteira.
+        if (IsAccessTokenFresh()) return new(true, null);
+        if (string.IsNullOrEmpty(RefreshToken)) return new(false, "Sessão expirada. Entre novamente.", SessionInvalid: true);
         using var request = NewRequest(HttpMethod.Post, "/auth/v1/token?grant_type=refresh_token", authed: false);
         request.Content = new StringContent(JsonSerializer.Serialize(new { refresh_token = RefreshToken }), Encoding.UTF8, "application/json");
         using var response = await _http.SendAsync(request);
-        if (!response.IsSuccessStatusCode) return new(false, await ReadErrorAsync(response));
+        if (!response.IsSuccessStatusCode)
+        {
+            // 4xx = refresh token inválido/expirado/revogado (a sessão morreu de fato);
+            // 5xx (ex.: projeto pausado) e falhas de rede são transitórios e não devem limpar a sessão.
+            var invalid = (int)response.StatusCode is >= 400 and < 500;
+            return new(false, await ReadErrorAsync(response), SessionInvalid: invalid);
+        }
         var json = JsonNode.Parse(await response.Content.ReadAsStringAsync()) as JsonObject;
         var token = json?["access_token"]?.GetValue<string>();
         if (string.IsNullOrEmpty(token)) return new(false, "Não foi possível renovar a sessão.");
         SetSession(token, json?["refresh_token"]?.GetValue<string>() ?? RefreshToken, json?["user"]?["id"]?.GetValue<string>() ?? UserId);
         Email ??= json?["user"]?["email"]?.GetValue<string>();
         return new(true, null);
+    }
+
+    // true se o access token (JWT) ainda é válido por pelo menos 5 minutos.
+    private bool IsAccessTokenFresh()
+    {
+        if (string.IsNullOrEmpty(AccessToken)) return false;
+        return ReadJwtExpiry(AccessToken) is { } exp && exp > DateTimeOffset.UtcNow.AddMinutes(5);
+    }
+
+    private static DateTimeOffset? ReadJwtExpiry(string jwt)
+    {
+        try
+        {
+            var parts = jwt.Split('.');
+            if (parts.Length < 2) return null;
+            var payload = parts[1].Replace('-', '+').Replace('_', '/');
+            payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
+            var json = JsonNode.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(payload))) as JsonObject;
+            var exp = json?["exp"]?.GetValue<long>();
+            return exp is { } e ? DateTimeOffset.FromUnixTimeSeconds(e) : null;
+        }
+        catch { return null; }
     }
 
     private HttpRequestMessage NewRequest(HttpMethod method, string path, bool authed)

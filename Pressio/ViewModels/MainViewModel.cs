@@ -522,7 +522,17 @@ public class MainViewModel : ViewModelBase
             var refreshed = await _supabase.RefreshAsync();
             if (!refreshed.Success)
             {
-                var msg = "Sessão expirada. Faça login novamente.";
+                var msg = refreshed.SessionInvalid
+                    ? "Sessão expirada. Abra Configurações → Sincronização e entre novamente."
+                    : "Não foi possível renovar a sessão agora. Tente novamente.";
+                if (refreshed.SessionInvalid)
+                {
+                    // Limpa SÓ a sessão (mantém os dados locais) para voltarem os campos de login.
+                    _settingsRepository.ClearAuthSession();
+                    _supabase.ClearSession();
+                    Settings.IsAuthenticated = false;
+                    Settings.AuthUserEmail = string.Empty;
+                }
                 if (isManual) SetSyncError(msg);
                 else if (isStartup) { SetSyncBanner(msg, isError: true); FinishStartupSplash(); }
                 return;
