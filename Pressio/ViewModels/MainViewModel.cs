@@ -482,6 +482,7 @@ public class MainViewModel : ViewModelBase
     private void SyncNow()
     {
         if (!_supabase.IsAuthenticated) { SetSyncError("Entre com sua conta (Configurações → Sincronização) para sincronizar na nuvem."); return; }
+        if (_syncInProgress) { ShowMessage("A sincronização já está em andamento."); return; }
         _ = SyncCloudAsync(SyncMode.Manual);
     }
 
@@ -507,8 +508,9 @@ public class MainViewModel : ViewModelBase
         _syncInProgress = true;
         var isStartup = mode == SyncMode.Startup;
         var isManual = mode == SyncMode.Manual;
-        // Só o modo abrir mostra o aviso de progresso; o periódico é silencioso (mostra erro só).
+        // Abrir e manual mostram o progresso; o periódico é silencioso (mostra erro só).
         if (isStartup) SetSyncBanner("Sincronizando dados com a nuvem…", isError: false);
+        else if (isManual) SetSyncBanner("Sincronizando com a nuvem…", isError: false);
         try
         {
             if (!_supabase.IsAuthenticated)
@@ -546,6 +548,7 @@ public class MainViewModel : ViewModelBase
             _settingsRepository.SaveLastSyncAtUtc(DateTimeOffset.UtcNow);
             LastSyncText = DateTimeOffset.UtcNow.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
             if (isStartup) { FinishStartupSplash(); SetSyncBanner("", isError: false); }
+            else if (isManual) { SetSyncBanner("", isError: false); ShowMessage("Sincronizado com a nuvem."); }
         }
         catch (Exception ex)
         {
