@@ -14,6 +14,15 @@ public sealed class SyncService
     private readonly SyncStore _store;
     private readonly string _deviceId;
 
+    // Somente preferências que fazem sentido sincronizar. NUNCA sincronizar segredos/estado
+    // do aparelho (SupabaseSession = tokens, SupabaseUrl/AnonKey, SyncDeviceId, AuthEmail,
+    // caminhos do aparelho, etc.) — isso gravava tokens na nuvem e fazia um device
+    // sobrescrever a sessão do outro (reuso de refresh token -> "Sessão expirada").
+    private static readonly HashSet<string> SyncedSettings = new(StringComparer.Ordinal)
+    {
+        "Appearance", "PrimaryColor", "MeasurementDisplayFormat"
+    };
+
     public SyncService(MeasurementRepository measurements, ReminderRepository reminders, SettingsRepository settings, string deviceId)
     {
         _measurements = measurements;
@@ -32,6 +41,8 @@ public sealed class SyncService
         Measurements = _measurements.GetSyncMeasurements().ToList(),
         Reminders = _reminders.GetSyncReminders().ToList(),
         Settings = _settings.GetSyncSettings()
+            .Where(kv => SyncedSettings.Contains(kv.Key))
+            .ToDictionary(kv => kv.Key, kv => kv.Value)
     };
 
     public string Serialize(SyncSnapshot snapshot) => _store.Serialize(snapshot);
@@ -72,9 +83,14 @@ public sealed class SyncService
 
     private static Dictionary<string, SyncSetting> MergeSettings(Dictionary<string, SyncSetting> local, Dictionary<string, SyncSetting> remote)
     {
-        var result = new Dictionary<string, SyncSetting>(remote);
+        // Filtra dos dois lados: um snapshot antigo da nuvem pode conter chaves que não devem ser
+        // sincronizadas (ex.: SupabaseSession). Elas também não podem voltar a ser aplicadas.
+        var result = new Dictionary<string, SyncSetting>();
+        foreach (var kv in remote)
+            if (SyncedSettings.Contains(kv.Key))
+                result[kv.Key] = kv.Value;
         foreach (var kv in local)
-            if (!result.TryGetValue(kv.Key, out var existing) || existing.UpdatedAt <= kv.Value.UpdatedAt)
+            if (SyncedSettings.Contains(kv.Key) && (!result.TryGetValue(kv.Key, out var existing) || existing.UpdatedAt <= kv.Value.UpdatedAt))
                 result[kv.Key] = kv.Value;
         return result;
     }

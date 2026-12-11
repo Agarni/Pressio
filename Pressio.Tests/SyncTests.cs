@@ -128,6 +128,8 @@ public sealed class SyncTests : IDisposable
         repository.Add(new BloodPressureMeasurement(140, 90, DateTime.Now, MedicationTiming.NotInformed), patient.Id);
         reminders.Add(new Reminder(0, new TimeSpan(8, 0, 0), ReminderDays.All, true, "manhã"));
 
+        settings.SaveAppearance("Escuro", "Roxo");
+        settings.SaveAuthSession("access|refresh|user|email");
         var deviceId = settings.GetOrCreateSyncDeviceId();
         var service = new SyncService(repository, reminders, settings, deviceId);
         var snapshot = service.BuildLocalSnapshot();
@@ -139,7 +141,10 @@ public sealed class SyncTests : IDisposable
         Assert.Equal(140, m.Systolic);
         Assert.Equal(90, m.Diastolic);
         Assert.Single(snapshot.Reminders);
-        Assert.True(snapshot.Settings.ContainsKey("SyncDeviceId"));
+        // Só preferências sincronizam; segredos e estado do aparelho NÃO.
+        Assert.True(snapshot.Settings.ContainsKey("Appearance"));
+        Assert.False(snapshot.Settings.ContainsKey("SyncDeviceId"));
+        Assert.False(snapshot.Settings.ContainsKey("SupabaseSession"));
     }
 
     [Fact]
@@ -158,6 +163,32 @@ public sealed class SyncTests : IDisposable
         var merged = svc.ApplyRemote(remoteJson);
         Assert.Contains(merged.Patients, p => p.Name == "Maria");
         Assert.Contains(repo.GetPatients(), p => p.Name == "Maria");
+    }
+
+    [Fact]
+    public void ApplyRemote_IgnoresDeviceOnlySettings()
+    {
+        var repo = new MeasurementRepository(_dbPath);
+        var reminders = new ReminderRepository(_dbPath);
+        var settings = new SettingsRepository(_dbPath);
+        var svc = new SyncService(repo, reminders, settings, "dev");
+        var now = DateTimeOffset.UtcNow;
+
+        var remoteJson = svc.Serialize(new SyncSnapshot
+        {
+            Settings =
+            {
+                ["SupabaseSession"] = new SyncSetting { Value = "token-remoto", UpdatedAt = now },
+                ["SyncDeviceId"] = new SyncSetting { Value = "outro-device", UpdatedAt = now },
+                ["Appearance"] = new SyncSetting { Value = "Escuro", UpdatedAt = now }
+            }
+        });
+
+        svc.ApplyRemote(remoteJson);
+
+        Assert.Equal(string.Empty, settings.GetAuthSession());
+        Assert.NotEqual("outro-device", settings.GetOrCreateSyncDeviceId());
+        Assert.Equal("Escuro", settings.GetAppearance());
     }
 
     [Fact]
