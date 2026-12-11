@@ -870,17 +870,32 @@ public class MainViewModel : ViewModelBase
         if (!HealthExport.Service.IsSupported) { Notify("Esta plataforma ainda não suporta o app Saúde."); return; }
         if (!await HealthExport.Service.RequestAuthorizationAsync())
         {
-            Notify("Permissão de Saúde não concedida. Habilite em Ajustes → Saúde → Pressio.", "App Saúde");
+            ShowHealthError();
             return;
         }
         var readings = Measurements
             .OrderBy(m => m.MeasuredAt)
             .Select(m => new HealthReading(m.Systolic, m.Diastolic, m.MeasuredAt, m.HeartRate))
             .ToList();
-        var ok = await HealthExport.Service.ExportAsync(readings);
-        Notify(ok
-            ? $"{readings.Count} medição(ões) de {SelectedPatient!.Name} enviada(s) ao app Saúde."
-            : "Não foi possível enviar as medições ao app Saúde.", "App Saúde");
+        if (!await HealthExport.Service.ExportAsync(readings))
+        {
+            ShowHealthError();
+            return;
+        }
+        Notify($"{readings.Count} medição(ões) de {SelectedPatient!.Name} enviada(s) ao app Saúde.", "App Saúde");
+    }
+
+    private void ShowHealthError()
+    {
+        // O AltStore reassina o app sem a capability HealthKit (bug conhecido do AltSign),
+        // então o erro real é "Missing ... entitlement" e não uma permissão negada pelo usuário.
+        var error = HealthExport.Service.LastError;
+        var entitlementMissing = error is not null
+            && error.Contains("entitlement", StringComparison.OrdinalIgnoreCase);
+        Notify(entitlementMissing
+            ? "Esta instalação (via AltStore) não inclui a permissão do HealthKit, por isso não consegue enviar ao app Saúde. Use a build do Xcode ou do TestFlight para esse recurso."
+            : "Não foi possível enviar ao app Saúde. Verifique em Ajustes → Saúde → Pressio se a permissão foi concedida.",
+            "App Saúde");
     }
 
     private async Task ExportCsv()

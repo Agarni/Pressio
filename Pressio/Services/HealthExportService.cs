@@ -17,6 +17,9 @@ public interface IHealthExportService
 
     // Exporta as leituras para o app Saúde. Retorna true se todas foram enviadas.
     Task<bool> ExportAsync(IReadOnlyList<HealthReading> readings);
+
+    // Mensagem de erro da última operação (ex.: entitlement do HealthKit ausente), quando houver.
+    string? LastError { get; }
 }
 
 public static class HealthExport
@@ -27,6 +30,7 @@ public static class HealthExport
     private sealed class EmptyHealthExportService : IHealthExportService
     {
         public bool IsSupported => false;
+        public string? LastError => null;
         public Task<bool> RequestAuthorizationAsync() => Task.FromResult(false);
         public Task<bool> ExportAsync(IReadOnlyList<HealthReading> readings) => Task.FromResult(false);
     }

@@ -17,20 +17,29 @@ public sealed class IosHealthExportService : IHealthExportService
 
     public bool IsSupported => true;
 
+    // Preenchido quando uma operação falha (ex.: entitlement HealthKit ausente no build do AltStore).
+    public string? LastError { get; private set; }
+
     private HKQuantityType Systolic => HKQuantityType.Create(HKQuantityTypeIdentifier.BloodPressureSystolic);
     private HKQuantityType Diastolic => HKQuantityType.Create(HKQuantityTypeIdentifier.BloodPressureDiastolic);
     private HKQuantityType HeartRate => HKQuantityType.Create(HKQuantityTypeIdentifier.HeartRate);
 
     public Task<bool> RequestAuthorizationAsync()
     {
+        LastError = null;
         var tcs = new TaskCompletionSource<bool>();
         var share = new NSSet(new NSObject[] { Systolic, Diastolic, HeartRate });
-        _store.RequestAuthorizationToShare(share, null, (ok, _) => tcs.TrySetResult(ok));
+        _store.RequestAuthorizationToShare(share, null, (ok, error) =>
+        {
+            if (!ok) LastError = error?.LocalizedDescription;
+            tcs.TrySetResult(ok);
+        });
         return tcs.Task;
     }
 
     public Task<bool> ExportAsync(IReadOnlyList<HealthReading> readings)
     {
+        LastError = null;
         var tcs = new TaskCompletionSource<bool>();
         var objects = new List<HKObject>();
 
@@ -51,7 +60,11 @@ public sealed class IosHealthExportService : IHealthExportService
                 objects.Add(HKQuantitySample.FromType(HeartRate, HKQuantity.FromQuantity(Bpm, hr), start, end));
         }
 
-        _store.SaveObjects(objects.ToArray(), (ok, _) => tcs.TrySetResult(ok));
+        _store.SaveObjects(objects.ToArray(), (ok, error) =>
+        {
+            if (!ok) LastError = error?.LocalizedDescription;
+            tcs.TrySetResult(ok);
+        });
         return tcs.Task;
     }
 }
