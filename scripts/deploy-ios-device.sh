@@ -19,7 +19,7 @@ fi
 CONFIG="${CONFIG:-Release}"
 RID=ios-arm64
 
-UDID="${1:-$(xcrun devicectl list devices 2>/dev/null | rg 'connected' | rg 'physical' | rg -o '[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4,}' | head -1 || true)}"
+UDID="${1:-$(xcrun devicectl list devices 2>/dev/null | rg 'physical' | rg -o '[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4,}' | head -1 || true)}"
 if [[ -z "$UDID" ]]; then
   echo "Nenhum iPhone detectado. Conecte e desbloqueie o aparelho." >&2
   exit 1
