@@ -1128,27 +1128,23 @@ public class MainViewModel : ViewModelBase
         {
             var min = chartData.Min(x => Math.Min(x.Systolic, x.Diastolic));
             var max = Math.Max(min + 1, chartData.Max(x => Math.Max(x.Systolic, x.Diastolic)));
-            double X(int i) => chartData.Count == 1 ? 250 : i * 500d / (chartData.Count - 1);
-            double Y(int v) => 138 - ((v - min) * 108d / (max - min));
+            var spacing = (ChartLabelLayout.Width - 10d) / Math.Max(1, chartData.Count - 1);
+            var markerSize = Math.Clamp(spacing - 2, 3, 8);
+            double X(int i) => chartData.Count == 1 ? ChartLabelLayout.Width / 2 : 5 + i * spacing;
+            // Reserva faixas para os rótulos e espaço para a curvatura entre pontos.
+            double Y(int v) => 112 - ((v - min) * 74d / (max - min));
             var systolic = chartData.Select((x, i) => new Point(X(i), Y(x.Systolic))).ToList();
             var diastolic = chartData.Select((x, i) => new Point(X(i), Y(x.Diastolic))).ToList();
             SystolicLine = ChartPathBuilder.BuildSmooth(systolic);
             DiastolicLine = ChartPathBuilder.BuildSmooth(diastolic);
             ChartLabels.Clear();
             ChartMarkers.Clear();
+            foreach (var label in ChartLabelLayout.Build(chartData, systolic, diastolic, IsMobileLayout))
+                ChartLabels.Add(label);
             for (var i = 0; i < chartData.Count; i++)
             {
-                var labelText = BloodPressureMeasurement.Format(chartData[i].Systolic, chartData[i].Diastolic);
-                // Largura estimada da etiqueta (para não sair da área nem colidir).
-                var labelW = Math.Max(30, labelText.Length * 6.5);
-                var lx = (int)Math.Clamp(X(i) - labelW / 2, 4, 500 - labelW - 4);
-                // Zigue-zague: pares acima da linha, ímpares abaixo, para não sobrepor.
-                var ly = i % 2 == 0
-                    ? (int)Math.Clamp(Y(chartData[i].Systolic) - 24, 4, 128)
-                    : (int)Math.Clamp(Y(chartData[i].Diastolic) + 8, 4, 128);
-                ChartLabels.Add(new ChartPointLabel(labelText, lx, ly));
-                ChartMarkers.Add(new ChartPointMarker((int)X(i), (int)Y(chartData[i].Systolic), chartData[i].Category));
-                ChartMarkers.Add(new ChartPointMarker((int)X(i), (int)Y(chartData[i].Diastolic), chartData[i].Category));
+                ChartMarkers.Add(new ChartPointMarker(systolic[i], markerSize, chartData[i].Category));
+                ChartMarkers.Add(new ChartPointMarker(diastolic[i], markerSize, chartData[i].Category));
             }
         }
 
