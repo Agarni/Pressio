@@ -44,6 +44,22 @@ public partial class MainView : UserControl
         Dispatcher.UIThread.Post(ApplySafeAreaPadding, DispatcherPriority.Loaded);
     }
 
+    private void OnChartTapped(object? sender, TappedEventArgs e)
+    {
+        if (sender is not Control chart || DataContext is not MainViewModel vm) return;
+        vm.SelectChartPoint(e.GetPosition(chart));
+        e.Handled = true;
+    }
+
+    private void OnPreviousReading(object? sender, RoutedEventArgs e) =>
+        (DataContext as MainViewModel)?.MoveChartSelection(-1);
+
+    private void OnNextReading(object? sender, RoutedEventArgs e) =>
+        (DataContext as MainViewModel)?.MoveChartSelection(1);
+
+    private void OnCloseReading(object? sender, RoutedEventArgs e) =>
+        (DataContext as MainViewModel)?.ClearChartSelection();
+
     private void ApplySafeAreaPadding()
     {
         var top = TopLevel.GetTopLevel(this)?.InsetsManager?.SafeAreaPadding.Top ?? 0;

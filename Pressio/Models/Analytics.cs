@@ -12,6 +12,12 @@ public sealed record ChartPointLabel(string Text, int X, int Y, int Width, doubl
     public Thickness Offset => new(X, Y, 0, 0);
 }
 
+public sealed record ChartReading(BloodPressureMeasurement Measurement, Point Systolic, Point Diastolic)
+{
+    public Thickness UpperOffset => new(Systolic.X - 8, Systolic.Y - 8, 0, 0);
+    public Thickness LowerOffset => new(Diastolic.X - 8, Diastolic.Y - 8, 0, 0);
+}
+
 // Ponto do gráfico colorido pela classificação (faixa) da leitura.
 public sealed record ChartPointMarker(Point Center, double Size, PressureCategory Category)
 {

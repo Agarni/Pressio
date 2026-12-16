@@ -57,6 +57,35 @@ public class MainViewModel : ViewModelBase
     public Geometry DiastolicLine { get => _diastolicLine; private set => this.RaiseAndSetIfChanged(ref _diastolicLine, value); }
     public ObservableCollection<ChartPointLabel> ChartLabels { get; } = new();
     public ObservableCollection<ChartPointMarker> ChartMarkers { get; } = new();
+    private readonly List<ChartReading> _chartReadings = new();
+    private int _chartIndex = -1;
+    public ChartReading? SelectedChartReading => _chartIndex >= 0 ? _chartReadings[_chartIndex] : null;
+    public bool HasChartSelection => _chartIndex >= 0;
+    public bool HasPreviousChartReading => _chartIndex > 0;
+    public bool HasNextChartReading => HasChartSelection && _chartIndex + 1 < _chartReadings.Count;
+    public bool HasChartReadings => _chartReadings.Count > 0;
+
+    public void SelectChartPoint(Point tap) =>
+        SetChartIndex(ChartSelection.FindNearest(tap, _chartReadings, ChartLabels));
+
+    public void MoveChartSelection(int step)
+    {
+        if (HasChartSelection && _chartIndex + step >= 0 && _chartIndex + step < _chartReadings.Count)
+            SetChartIndex(_chartIndex + step);
+    }
+
+    public void ClearChartSelection() => SetChartIndex(-1);
+
+    private void SetChartIndex(int index)
+    {
+        if (_chartIndex == index) return;
+        _chartIndex = index;
+        this.RaisePropertyChanged(nameof(SelectedChartReading));
+        this.RaisePropertyChanged(nameof(HasChartSelection));
+        this.RaisePropertyChanged(nameof(HasPreviousChartReading));
+        this.RaisePropertyChanged(nameof(HasNextChartReading));
+    }
+
     public string BeforeMedicationSummary { get; private set; } = "—";
     public string AfterMedicationSummary { get; private set; } = "—";
     public IReadOnlyList<TimeSlotInfo> TimeDistribution { get; private set; } = Array.Empty<TimeSlotInfo>();
@@ -1117,6 +1146,8 @@ public class MainViewModel : ViewModelBase
         // O gráfico respeita o período selecionado (Hoje / 7 / 15 / 30 dias).
         var cutoff = ChartCutoff;
         var chartData = ordered.Where(m => m.MeasuredAt >= cutoff).ToList();
+        ClearChartSelection();
+        _chartReadings.Clear();
         if (chartData.Count == 0)
         {
             SystolicLine = new StreamGeometry();
@@ -1143,6 +1174,7 @@ public class MainViewModel : ViewModelBase
                 ChartLabels.Add(label);
             for (var i = 0; i < chartData.Count; i++)
             {
+                _chartReadings.Add(new ChartReading(chartData[i], systolic[i], diastolic[i]));
                 ChartMarkers.Add(new ChartPointMarker(systolic[i], markerSize, chartData[i].Category));
                 ChartMarkers.Add(new ChartPointMarker(diastolic[i], markerSize, chartData[i].Category));
             }
@@ -1157,6 +1189,7 @@ public class MainViewModel : ViewModelBase
         this.RaisePropertyChanged(nameof(AfterMedicationSummary));
         this.RaisePropertyChanged(nameof(TimeDistribution));
         this.RaisePropertyChanged(nameof(ContextCounts));
+        this.RaisePropertyChanged(nameof(HasChartReadings));
         this.RaisePropertyChanged(nameof(HasReadings));
         this.RaisePropertyChanged(nameof(LastReadingCategory));
         this.RaisePropertyChanged(nameof(LastReadingCategoryLabel));
