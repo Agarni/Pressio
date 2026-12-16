@@ -23,6 +23,6 @@ public partial class AppDelegate : AvaloniaAppDelegate<App>
             n => { _ = App.Main?.SyncNowFromHost(); });
         return base.CustomizeAppBuilder(builder)
             .WithInterFont()
-            .UseReactiveUI();
+            .UseReactiveUI(_ => { });
     }
 }

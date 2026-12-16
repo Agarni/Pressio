@@ -99,10 +99,14 @@ public static class PdfReportService
         };
 
         var ordered = measurements.OrderBy(m => m.MeasuredAt).ToList();
-        XGraphics? g = null;
-        var page = 0;
-        void NewPage() { g?.Dispose(); var p = doc.AddPage(); page++; g = XGraphics.FromPdfPage(p); }
-        NewPage();
+        var g = XGraphics.FromPdfPage(doc.AddPage());
+        var page = 1;
+        void NewPage()
+        {
+            g.Dispose();
+            g = XGraphics.FromPdfPage(doc.AddPage());
+            page++;
+        }
         float y = Margin + 10;
 
         DrawAppIcon(g);
@@ -182,7 +186,7 @@ public static class PdfReportService
             y = DrawChart(g, ordered, y + 6, smallFont, text, muted, dashed);
 
         DrawFooter(g, page, totalPages, patient.Name, smallFont, muted, line);
-        g?.Dispose();
+        g.Dispose();
         return page;
     }
 
@@ -203,10 +207,14 @@ public static class PdfReportService
 
         float width = PageW - Margin * 2;
         var ordered = measurements.OrderBy(m => m.MeasuredAt).ToList();
-        XGraphics? g = null;
-        var page = 0;
-        void NewPage() { g?.Dispose(); var p = doc.AddPage(); page++; g = XGraphics.FromPdfPage(p); }
-        NewPage();
+        var g = XGraphics.FromPdfPage(doc.AddPage());
+        var page = 1;
+        void NewPage()
+        {
+            g.Dispose();
+            g = XGraphics.FromPdfPage(doc.AddPage());
+            page++;
+        }
         float y = Margin + 10;
 
         DrawAppIcon(g);
@@ -297,7 +305,7 @@ public static class PdfReportService
         }
 
         DrawFooter(g, page, totalPages, patient.Name, smallFont, muted, line);
-        g?.Dispose();
+        g.Dispose();
         return page;
     }
 
@@ -500,7 +508,7 @@ public static class PdfReportService
         var r = Convert.ToByte(h.Substring(0, 2), 16);
         var gc = Convert.ToByte(h.Substring(2, 2), 16);
         var b = Convert.ToByte(h.Substring(4, 2), 16);
-        return (uint)(0xFF000000 | (r << 16) | (gc << 8) | b);
+        return 0xFF000000u | ((uint)r << 16) | ((uint)gc << 8) | b;
     }
 
     private sealed class InterResolver : IFontResolver

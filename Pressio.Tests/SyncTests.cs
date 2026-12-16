@@ -80,7 +80,12 @@ public sealed class SyncTests : IDisposable
         };
 
         var store = new SyncStore();
-        var back = store.Deserialize(store.Serialize(snapshot));
+        var json = store.Serialize(snapshot);
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        var measurement = document.RootElement.GetProperty("measurements")[0];
+        Assert.Equal("BeforeMedication", measurement.GetProperty("medicationTiming").GetString());
+        Assert.Equal("Stress", measurement.GetProperty("context").GetString());
+        var back = store.Deserialize(json);
 
         Assert.Equal(1, back.FormatVersion);
         Assert.Equal("dev-1", back.DeviceId);
@@ -299,7 +304,7 @@ public sealed class SyncTests : IDisposable
         };
         svc.Apply(deleted);
         Assert.DoesNotContain(repo.GetPatients(), p => p.Name == "João");
-        Assert.Empty(repo.GetSyncMeasurements().ToList().Where(m => !m.Deleted));
+        Assert.DoesNotContain(repo.GetSyncMeasurements(), m => !m.Deleted);
         Assert.Empty(reminders.GetAll());
     }
 

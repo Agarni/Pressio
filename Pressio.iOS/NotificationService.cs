@@ -82,5 +82,10 @@ public sealed class IosNotificationService : INotificationService
 public sealed class PressioNotificationDelegate : UNUserNotificationCenterDelegate
 {
     public override void WillPresentNotification(UNUserNotificationCenter center, UNNotification notification, Action<UNNotificationPresentationOptions> completionHandler)
-        => completionHandler(UNNotificationPresentationOptions.Alert | UNNotificationPresentationOptions.Sound);
+    {
+        var presentation = OperatingSystem.IsIOSVersionAtLeast(14) || OperatingSystem.IsMacCatalystVersionAtLeast(14)
+            ? UNNotificationPresentationOptions.Banner | UNNotificationPresentationOptions.List
+            : UNNotificationPresentationOptions.Alert;
+        completionHandler(presentation | UNNotificationPresentationOptions.Sound);
+    }
 }

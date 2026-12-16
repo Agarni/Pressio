@@ -27,6 +27,9 @@
 
   <ItemGroup>
     <PackageReference Include="Avalonia.iOS" />
+    <!-- Remova o suporte ao designer e os caminhos de DataSet/XML que o Pressio não usa. -->
+    <TrimmableAssembly Include="Avalonia.DesignerSupport" />
+    <TrimmableAssembly Include="Microsoft.Data.Sqlite" />
   </ItemGroup>
 
   <ItemGroup>

@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using CoreGraphics;
 using Foundation;
 using UIKit;
+using PhotosUI;
+using System.Runtime.Versioning;
 using Vision;
 using Pressio.Services;
 
@@ -28,11 +30,16 @@ public sealed class IosMeasurementCaptureService : IMeasurementCaptureService
         if (root is null) return Task.FromResult(CaptureReadingResult.None);
 
         var tcs = new TaskCompletionSource<CaptureReadingResult>();
-        var picker = new UIImagePickerController();
-        if (UIImagePickerController.IsSourceTypeAvailable(UIImagePickerControllerSourceType.Camera))
-            picker.SourceType = UIImagePickerControllerSourceType.Camera;
-        else
-            picker.SourceType = UIImagePickerControllerSourceType.PhotoLibrary;
+
+        var source = UIImagePickerControllerSourceType.Camera;
+        if (!UIImagePickerController.IsSourceTypeAvailable(source))
+        {
+            if (OperatingSystem.IsIOSVersionAtLeast(14) || OperatingSystem.IsMacCatalystVersionAtLeast(14))
+                return PickPhotoAsync(root);
+            source = UIImagePickerControllerSourceType.PhotoLibrary;
+        }
+
+        var picker = new UIImagePickerController { SourceType = source };
 
         picker.FinishedPickingMedia += (_, e) =>
         {
@@ -48,6 +55,40 @@ public sealed class IosMeasurementCaptureService : IMeasurementCaptureService
 
         root.PresentViewController(picker, true, null);
         return tcs.Task;
+    }
+
+    [SupportedOSPlatform("ios14.0")]
+    [SupportedOSPlatform("maccatalyst14.0")]
+    private static async Task<CaptureReadingResult> PickPhotoAsync(UIViewController root)
+    {
+        using var config = new PHPickerConfiguration { Filter = PHPickerFilter.ImagesFilter, SelectionLimit = 1 };
+        using var picker = new PHPickerViewController(config);
+        using var handler = new PhotoDelegate();
+        picker.Delegate = handler;
+        root.PresentViewController(picker, true, null);
+        var provider = await handler.Selection.Task;
+        if (provider is null) return CaptureReadingResult.None;
+        try
+        {
+            using var image = await provider.LoadObjectAsync<UIImage>();
+            return RunVision(image);
+        }
+        catch (NSErrorException)
+        {
+            return CaptureReadingResult.None;
+        }
+    }
+
+    [SupportedOSPlatform("ios14.0")]
+    [SupportedOSPlatform("maccatalyst14.0")]
+    private sealed class PhotoDelegate : PHPickerViewControllerDelegate
+    {
+        public TaskCompletionSource<NSItemProvider?> Selection { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override void DidFinishPicking(PHPickerViewController picker, PHPickerResult[] results)
+        {
+            picker.DismissViewController(true, () => Selection.TrySetResult(results.FirstOrDefault()?.ItemProvider));
+        }
     }
 
     private static CaptureReadingResult RunVision(UIImage? image)
@@ -77,10 +118,10 @@ public sealed class IosMeasurementCaptureService : IMeasurementCaptureService
 
     private static IEnumerable<string> ExtractLines(VNRecognizeTextRequest request)
     {
-        if (request.Results is not { } results) yield break;
+        if (request.GetResults<VNRecognizedTextObservation>() is not { } results) yield break;
         foreach (var obs in results)
         {
-            if (obs is VNRecognizedTextObservation textObs && textObs.TopCandidates(1) is { Length: > 0 } cands)
+            if (obs.TopCandidates(1) is { Length: > 0 } cands)
                 yield return cands[0].String;
         }
     }
@@ -88,13 +129,12 @@ public sealed class IosMeasurementCaptureService : IMeasurementCaptureService
     private static List<LabelRect> LabelRects(VNRecognizeTextRequest request, int w, int h)
     {
         var result = new List<LabelRect>();
-        if (request.Results is not { } results) return result;
+        if (request.GetResults<VNRecognizedTextObservation>() is not { } results) return result;
         foreach (var obs in results)
         {
-            if (obs is not VNRecognizedTextObservation textObs) continue;
-            if (textObs.TopCandidates(1) is not { Length: > 0 } cands) continue;
+            if (obs.TopCandidates(1) is not { Length: > 0 } cands) continue;
             var text = cands[0].String;
-            var bb = textObs.BoundingBox;
+            var bb = obs.BoundingBox;
             if (bb.IsEmpty) continue;
             result.Add(new LabelRect(
                 text,
@@ -151,8 +191,6 @@ public sealed class IosMeasurementCaptureService : IMeasurementCaptureService
         var median = MedianRegion(gray, w, x0, x1, y0, y1, out var dev);
         if (median < 0) return (-1, -1);
 
-        static bool Active(float v, float median, float dev) => Math.Abs(v - median) > dev;
-
         // Expandir para fora a partir de centerY.
         var top = -1; var bottom = -1;
         for (var y = centerY; y >= y0; y--)
@@ -195,12 +233,12 @@ public sealed class IosMeasurementCaptureService : IMeasurementCaptureService
 
     private static int ClampInt(int v, int lo, int hi) => Math.Min(hi, Math.Max(lo, v));
 
-    private static float[]? ExtractGray(CGImage cgImage, int w, int h)
+    private static float[] ExtractGray(CGImage cgImage, int w, int h)
     {
         var bytesPerRow = w * 4;
         var bytes = new byte[w * h * 4];
-        var colorSpace = CGColorSpace.CreateDeviceRGB();
-        var ctx = new CGBitmapContext(bytes, w, h, 8, bytesPerRow, colorSpace, CGImageAlphaInfo.PremultipliedLast);
+        using var colorSpace = CGColorSpace.CreateDeviceRGB();
+        using var ctx = new CGBitmapContext(bytes, w, h, 8, bytesPerRow, colorSpace, CGImageAlphaInfo.PremultipliedLast);
         ctx.DrawImage(new CGRect(0, 0, w, h), cgImage);
         ctx.Flush();
         var gray = new float[w * h];
@@ -223,11 +261,10 @@ public sealed class IosMeasurementCaptureService : IMeasurementCaptureService
         var w = (nfloat)(size.Width * scale);
         var h = (nfloat)(size.Height * scale);
 
-        UIGraphics.BeginImageContext(new CGSize(w, h));
-        image.Draw(new CGRect(0, 0, w, h));
-        var normalized = UIGraphics.GetImageFromCurrentImageContext()?.CGImage;
-        UIGraphics.EndImageContext();
-        return normalized ?? image.CGImage;
+        using var format = new UIGraphicsImageRendererFormat { Scale = 1 };
+        using var renderer = new UIGraphicsImageRenderer(new CGSize(w, h), format);
+        using var normalized = renderer.CreateImage(_ => image.Draw(new CGRect(0, 0, w, h)));
+        return normalized.CGImage ?? image.CGImage;
     }
 
     private static UIViewController? TopViewController()

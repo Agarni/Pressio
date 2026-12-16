@@ -2,7 +2,6 @@ using System;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 
@@ -13,6 +12,9 @@ public sealed record AuthResult(bool Success, string? Error, bool NeedsEmailConf
 /// <summary>Cliente Supabase (Auth e-mail+senha + snapshot de sync via PostgREST). Credenciais ficam em Settings, fora do Git.</summary>
 public sealed class SupabaseClient
 {
+    private static StringContent JsonContent(JsonNode body) =>
+        new(body.ToJsonString(), Encoding.UTF8, "application/json");
+
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(20) };
     private string _url = string.Empty;
     private string _anonKey = string.Empty;
@@ -54,7 +56,7 @@ public sealed class SupabaseClient
         if (IsAccessTokenFresh()) return new(true, null);
         if (string.IsNullOrEmpty(RefreshToken)) return new(false, "Sessão expirada. Entre novamente.", SessionInvalid: true);
         using var request = NewRequest(HttpMethod.Post, "/auth/v1/token?grant_type=refresh_token", authed: false);
-        request.Content = new StringContent(JsonSerializer.Serialize(new { refresh_token = RefreshToken }), Encoding.UTF8, "application/json");
+        request.Content = JsonContent(new JsonObject { ["refresh_token"] = RefreshToken });
         using var response = await _http.SendAsync(request);
         if (!response.IsSuccessStatusCode)
         {
@@ -123,7 +125,7 @@ public sealed class SupabaseClient
     {
         if (!IsConfigured) return new(false, "Configure a URL e a chave do Supabase em Configurações.");
         using var request = NewRequest(HttpMethod.Post, "/auth/v1/signup", authed: false);
-        request.Content = new StringContent(JsonSerializer.Serialize(new { email, password }), Encoding.UTF8, "application/json");
+        request.Content = JsonContent(new JsonObject { ["email"] = email, ["password"] = password });
         using var response = await _http.SendAsync(request);
         if (!response.IsSuccessStatusCode) return new(false, await ReadErrorAsync(response));
 
@@ -142,7 +144,7 @@ public sealed class SupabaseClient
     {
         if (!IsConfigured) return new(false, "Configure a URL e a chave do Supabase em Configurações.");
         using var request = NewRequest(HttpMethod.Post, "/auth/v1/token?grant_type=password", authed: false);
-        request.Content = new StringContent(JsonSerializer.Serialize(new { email, password }), Encoding.UTF8, "application/json");
+        request.Content = JsonContent(new JsonObject { ["email"] = email, ["password"] = password });
         using var response = await _http.SendAsync(request);
         if (!response.IsSuccessStatusCode) return new(false, await ReadErrorAsync(response));
 
@@ -158,7 +160,11 @@ public sealed class SupabaseClient
     {
         if (!IsConfigured) return new(false, "Configure a URL e a chave do Supabase em Configurações.");
         using var request = NewRequest(HttpMethod.Post, "/auth/v1/magiclink", authed: false);
-        request.Content = new StringContent(JsonSerializer.Serialize(new { email, options = new { redirect_to = "pressio://auth" } }), Encoding.UTF8, "application/json");
+        request.Content = JsonContent(new JsonObject
+        {
+            ["email"] = email,
+            ["options"] = new JsonObject { ["redirect_to"] = "pressio://auth" }
+        });
         using var response = await _http.SendAsync(request);
         if (!response.IsSuccessStatusCode) return new(false, await ReadErrorAsync(response));
         return new(true, null);
@@ -182,7 +188,7 @@ public sealed class SupabaseClient
     {
         if (!IsConfigured) return new(false, "Configure a URL e a chave do Supabase em Configurações.");
         using var request = NewRequest(HttpMethod.Post, "/auth/v1/recover", authed: false);
-        request.Content = new StringContent(JsonSerializer.Serialize(new { email }), Encoding.UTF8, "application/json");
+        request.Content = JsonContent(new JsonObject { ["email"] = email });
         using var response = await _http.SendAsync(request);
         if (!response.IsSuccessStatusCode) return new(false, await ReadErrorAsync(response));
         return new(true, null);
@@ -210,7 +216,12 @@ public sealed class SupabaseClient
     {
         if (!IsAuthenticated) return;
         using var request = NewRequest(HttpMethod.Post, "/rest/v1/pressio_sync", authed: true);
-        request.Content = new StringContent(JsonSerializer.Serialize(new[] { new { user_id = UserId, snapshot, updated_at = DateTime.UtcNow.ToString("O") } }), Encoding.UTF8, "application/json");
+        request.Content = JsonContent(new JsonArray(new JsonObject
+        {
+            ["user_id"] = UserId,
+            ["snapshot"] = snapshot,
+            ["updated_at"] = DateTime.UtcNow.ToString("O")
+        }));
         request.Headers.Add("Prefer", "resolution=merge-duplicates");
         using var response = await _http.SendAsync(request);
         if (!response.IsSuccessStatusCode) throw new InvalidOperationException(await ReadErrorAsync(response));

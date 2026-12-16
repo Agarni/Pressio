@@ -4,6 +4,12 @@
     <OutputType>Exe</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
+    <!-- SQLite, SkiaSharp e HarfBuzz exigem o workload wasm-tools. -->
+    <WasmBuildNative>true</WasmBuildNative>
+    <!-- SQLitePCLRaw declara sqlite3_config e sqlite3_db_config com varargs, incompatíveis
+         com WASM. O Pressio não usa configuração nativa nem carrega extensões SQLite.
+         Reavaliar ao mudar o provedor: https://github.com/ericsink/SQLitePCL.raw/issues/644 -->
+    <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);WASM0001</MSBuildWarningsAsMessages>
   </PropertyGroup>
 
   <ItemGroup>

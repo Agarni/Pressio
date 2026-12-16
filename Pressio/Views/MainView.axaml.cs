@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Reactive;
+using Unit = ReactiveUI.Primitives.RxVoid;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;

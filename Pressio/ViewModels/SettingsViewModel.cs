@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Reactive;
+using Unit = ReactiveUI.Primitives.RxVoid;
 using ReactiveUI;
 
 namespace Pressio.ViewModels;

@@ -12,7 +12,7 @@ internal sealed partial class Program
 #if DEBUG
             .WithDeveloperTools()
 #endif
-            .UseReactiveUI()
+            .UseReactiveUI(_ => { })
             .StartBrowserAppAsync("out");
 
     public static AppBuilder BuildAvaloniaApp()

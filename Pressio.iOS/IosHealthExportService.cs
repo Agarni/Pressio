@@ -20,15 +20,24 @@ public sealed class IosHealthExportService : IHealthExportService
     // Preenchido quando uma operação falha (ex.: entitlement HealthKit ausente no build do AltStore).
     public string? LastError { get; private set; }
 
-    private HKQuantityType Systolic => HKQuantityType.Create(HKQuantityTypeIdentifier.BloodPressureSystolic);
-    private HKQuantityType Diastolic => HKQuantityType.Create(HKQuantityTypeIdentifier.BloodPressureDiastolic);
-    private HKQuantityType HeartRate => HKQuantityType.Create(HKQuantityTypeIdentifier.HeartRate);
+    private static HKQuantityType? Systolic => HKQuantityType.Create(HKQuantityTypeIdentifier.BloodPressureSystolic);
+    private static HKQuantityType? Diastolic => HKQuantityType.Create(HKQuantityTypeIdentifier.BloodPressureDiastolic);
+    private static HKQuantityType? HeartRate => HKQuantityType.Create(HKQuantityTypeIdentifier.HeartRate);
+
+    private Task<bool> TypesUnavailable()
+    {
+        LastError = "Tipos de pressão ou frequência cardíaca indisponíveis no Saúde.";
+        return Task.FromResult(false);
+    }
 
     public Task<bool> RequestAuthorizationAsync()
     {
         LastError = null;
         var tcs = new TaskCompletionSource<bool>();
-        var share = new NSSet(new NSObject[] { Systolic, Diastolic, HeartRate });
+        if (Systolic is not { } systolic || Diastolic is not { } diastolic || HeartRate is not { } heartRate)
+            return TypesUnavailable();
+
+        var share = new NSSet(new NSObject[] { systolic, diastolic, heartRate });
         _store.RequestAuthorizationToShare(share, null, (ok, error) =>
         {
             if (!ok) LastError = error?.LocalizedDescription;
@@ -41,6 +50,10 @@ public sealed class IosHealthExportService : IHealthExportService
     {
         LastError = null;
         var tcs = new TaskCompletionSource<bool>();
+        if (Systolic is not { } systolic || Diastolic is not { } diastolic || HeartRate is not { } heartRate ||
+            HKCorrelationType.Create(HKCorrelationTypeIdentifier.BloodPressure) is not { } corrType)
+            return TypesUnavailable();
+
         var objects = new List<HKObject>();
 
         foreach (var r in readings)
@@ -50,14 +63,13 @@ public sealed class IosHealthExportService : IHealthExportService
 
             var sys = HKQuantity.FromQuantity(MmHg, r.Systolic);
             var dia = HKQuantity.FromQuantity(MmHg, r.Diastolic);
-            var sysSample = HKQuantitySample.FromType(Systolic, sys, start, end);
-            var diaSample = HKQuantitySample.FromType(Diastolic, dia, start, end);
-            var corrType = HKCorrelationType.Create(HKCorrelationTypeIdentifier.BloodPressure);
+            var sysSample = HKQuantitySample.FromType(systolic, sys, start, end);
+            var diaSample = HKQuantitySample.FromType(diastolic, dia, start, end);
             var correlation = HKCorrelation.Create(corrType, start, end, new NSSet(new NSObject[] { sysSample, diaSample }));
             objects.Add(correlation);
 
             if (r.HeartRate is { } hr)
-                objects.Add(HKQuantitySample.FromType(HeartRate, HKQuantity.FromQuantity(Bpm, hr), start, end));
+                objects.Add(HKQuantitySample.FromType(heartRate, HKQuantity.FromQuantity(Bpm, hr), start, end));
         }
 
         _store.SaveObjects(objects.ToArray(), (ok, error) =>

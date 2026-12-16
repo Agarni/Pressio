@@ -1,6 +1,6 @@
 using System;
 using System.Collections.ObjectModel;
-using System.Reactive;
+using Unit = ReactiveUI.Primitives.RxVoid;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using ReactiveUI;

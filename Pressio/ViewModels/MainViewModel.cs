@@ -1,6 +1,7 @@
 ﻿
-using System.Reactive;
-using System.Reactive.Linq;
+using Unit = ReactiveUI.Primitives.RxVoid;
+using ReactiveUI.Primitives;
+using ReactiveUI.Primitives.Signals;
 using System.Collections.Generic;
 using System;
 using System.Collections.ObjectModel;
@@ -14,6 +15,7 @@ using Avalonia.Platform.Storage;
 using Pressio.Models;
 using Pressio.Services;
 using ReactiveUI;
+using ReactiveUI.Binding;
 
 namespace Pressio.ViewModels;
 
@@ -387,7 +389,7 @@ public class MainViewModel : ViewModelBase
         DismissReminderNoticeCommand = ReactiveCommand.Create(() => { IsReminderNoticeVisible = false; });
         ReminderForm.SaveRequested += SaveReminder;
         ReminderForm.CancelRequested += () => { IsReminderFormVisible = false; };
-        try { Observable.Interval(TimeSpan.FromSeconds(20), RxApp.MainThreadScheduler).Subscribe(_ => CheckDueReminders()); } catch { }
+        try { Signal.Interval(TimeSpan.FromSeconds(20), RxSchedulers.MainThreadScheduler).Subscribe(_ => CheckDueReminders()); } catch { }
         RescheduleEnabledReminders();
         _isAboutSplash = false;
         if (!IsMobileLayout)
@@ -396,7 +398,7 @@ public class MainViewModel : ViewModelBase
             this.RaisePropertyChanged(nameof(IsAboutCloseVisible));
             RefreshDiagnostics();
             IsAboutVisible = true;
-            Observable.Timer(TimeSpan.FromMilliseconds(1800), RxApp.MainThreadScheduler).Subscribe(_ => { _isAboutSplash = false; this.RaisePropertyChanged(nameof(IsAboutCloseVisible)); IsAboutVisible = false; });
+            Signal.Timer(TimeSpan.FromMilliseconds(1800), RxSchedulers.MainThreadScheduler).Subscribe(_ => { _isAboutSplash = false; this.RaisePropertyChanged(nameof(IsAboutCloseVisible)); IsAboutVisible = false; });
         }
         ExportCsvCommand = ReactiveCommand.CreateFromTask(ExportCsv);
         ExportPdfCommand = ReactiveCommand.CreateFromTask(ExportPdf);
@@ -410,7 +412,7 @@ public class MainViewModel : ViewModelBase
         ShowSplash();
         if (_supabase.IsAuthenticated) _ = SyncCloudAsync(SyncMode.Startup);
         // Sincroniza automaticamente enquanto o app fica aberto (silencioso; mostra só erro).
-        Observable.Interval(TimeSpan.FromMinutes(SyncIntervalMinutes), RxApp.MainThreadScheduler)
+        Signal.Interval(TimeSpan.FromMinutes(SyncIntervalMinutes), RxSchedulers.MainThreadScheduler)
             .Subscribe(_tick => { if (_supabase.IsAuthenticated) _ = SyncCloudAsync(SyncMode.Periodic); });
     }
 
@@ -421,12 +423,12 @@ public class MainViewModel : ViewModelBase
         SplashMessage = _supabase.IsAuthenticated ? "Sincronizando dados com a nuvem…" : string.Empty;
         _splashMinElapsed = false;
         _splashSyncFinished = !_supabase.IsAuthenticated;
-        Observable.Timer(TimeSpan.FromMilliseconds(1300), RxApp.MainThreadScheduler).Subscribe(_ =>
+        Signal.Timer(TimeSpan.FromMilliseconds(1300), RxSchedulers.MainThreadScheduler).Subscribe(_ =>
         {
             _splashMinElapsed = true;
             TryDismissSplash();
         });
-        Observable.Timer(TimeSpan.FromMilliseconds(4500), RxApp.MainThreadScheduler).Subscribe(_ =>
+        Signal.Timer(TimeSpan.FromMilliseconds(4500), RxSchedulers.MainThreadScheduler).Subscribe(_ =>
         {
             TryDismissSplash(force: true);
         });
@@ -473,7 +475,7 @@ public class MainViewModel : ViewModelBase
 
     private async Task ChooseSyncDirectory()
     {
-        var dir = await FolderPickerInteraction.Handle(Unit.Default).FirstAsync();
+        var dir = await FolderPickerInteraction.Handle(Unit.Default);
         if (string.IsNullOrWhiteSpace(dir)) return;
         _settingsRepository.SaveLastSyncDirectory(dir);
         Settings.SyncDirectory = dir;
@@ -800,7 +802,7 @@ public class MainViewModel : ViewModelBase
 
     private async Task Backup()
     {
-        var file = await ExportFileInteraction.Handle(new ExportFileRequest($"pressio-backup-{DateTime.Now:yyyyMMdd-HHmmss}.db", ".db", "Backup", _settingsRepository.GetLastExportDirectory())).FirstAsync();
+        var file = await ExportFileInteraction.Handle(new ExportFileRequest($"pressio-backup-{DateTime.Now:yyyyMMdd-HHmmss}.db", ".db", "Backup", _settingsRepository.GetLastExportDirectory()));
         if (file is null) { Notify("Backup cancelado."); return; }
         var path = TryLocalPath(file);
         try
@@ -822,7 +824,7 @@ public class MainViewModel : ViewModelBase
 
     private async Task Restore()
     {
-        var path = await OpenFileInteraction.Handle(Unit.Default).FirstAsync();
+        var path = await OpenFileInteraction.Handle(Unit.Default);
         if (string.IsNullOrWhiteSpace(path)) { Notify("Restauração cancelada."); return; }
         try
         {
@@ -971,7 +973,7 @@ public class MainViewModel : ViewModelBase
     {
         if (!await Dialog.ConfirmAsync("Abrir arquivo", "O arquivo foi gerado. Deseja abri-lo com o aplicativo padrão?", "Abrir", "Mais tarde")) return;
         var path = TryLocalPath(file);
-        var ok = await OpenExportInteraction.Handle(path).FirstAsync();
+        var ok = await OpenExportInteraction.Handle(path);
         if (!ok) Notify("Não foi possível abrir o arquivo automaticamente.", "Abrir arquivo");
     }
 
@@ -993,7 +995,7 @@ public class MainViewModel : ViewModelBase
     private async Task<IStorageFile?> RequestExportPath(string extension, string kind)
     {
         var request = new ExportFileRequest($"pressio-{SelectedPatient!.Name.Replace(' ', '-')}-{DateTime.Now:yyyyMMdd-HHmmss}.{extension}", $".{extension}", kind, _settingsRepository.GetLastExportDirectory());
-        return await ExportFileInteraction.Handle(request).FirstAsync();
+        return await ExportFileInteraction.Handle(request);
     }
 
     private void SaveExportDirectory(IStorageFile file)

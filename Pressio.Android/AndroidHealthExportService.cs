@@ -13,6 +13,7 @@ public sealed class AndroidHealthExportService : IHealthExportService
     private const int Unavailable = 1;
 
     public bool IsSupported => false;
+    public string? LastError => null;
 
     public async Task<bool> RequestAuthorizationAsync()
     {

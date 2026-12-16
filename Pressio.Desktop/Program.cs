@@ -25,6 +25,6 @@ sealed class Program
             .WithDeveloperTools()
 #endif
             .WithInterFont()
-            .UseReactiveUI()
+            .UseReactiveUI(_ => { })
             .LogToTrace();
 }

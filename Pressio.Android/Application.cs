@@ -21,7 +21,7 @@ namespace Pressio.Android
             StorageWriter.Service = new AndroidStorageWriter();
             return base.CustomizeAppBuilder(builder)
             .WithInterFont()
-            .UseReactiveUI();
+            .UseReactiveUI(_ => { });
         }
     }
 }

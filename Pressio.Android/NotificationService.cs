@@ -2,7 +2,6 @@ using System;
 using System.Threading.Tasks;
 using Android.App;
 using Android.Content;
-using Android.OS;
 using Pressio.Models;
 using Pressio.Services;
 
@@ -28,12 +27,7 @@ public sealed class AndroidNotificationService : INotificationService
         var pi = BuildPendingIntent(reminder);
 
         // Alarme EXATO para disparar no horário (o setAndAllowWhileIdle pode adiar em ~1h).
-        if (Build.VERSION.SdkInt >= BuildVersionCodes.S)
-            alarm.SetExactAndAllowWhileIdle(AlarmType.RtcWakeup, trigger, pi);
-        else if (Build.VERSION.SdkInt >= BuildVersionCodes.M)
-            alarm.SetExactAndAllowWhileIdle(AlarmType.RtcWakeup, trigger, pi);
-        else
-            alarm.SetExact(AlarmType.RtcWakeup, trigger, pi);
+        alarm.SetExactAndAllowWhileIdle(AlarmType.RtcWakeup, trigger, pi);
 
         return Task.CompletedTask;
     }
@@ -56,9 +50,7 @@ public sealed class AndroidNotificationService : INotificationService
 
     internal void Post(int id, string title, string message)
     {
-        var builder = Build.VERSION.SdkInt >= BuildVersionCodes.O
-            ? new Notification.Builder(_context, ChannelId)
-            : new Notification.Builder(_context);
+        var builder = new Notification.Builder(_context, ChannelId);
 
         // Abre o app ao tocar na notificação.
         var launch = new Intent(_context, typeof(MainActivity));
@@ -79,19 +71,18 @@ public sealed class AndroidNotificationService : INotificationService
         intent.PutExtra("id", (int)reminder.Id);
         intent.PutExtra("title", "Pressio — hora de aferir a pressão");
         intent.PutExtra("message", reminder.DisplayTime + " — hora de aferir a pressão");
-        return PendingIntent.GetBroadcast(_context, (int)reminder.Id, intent, PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable);
+        return PendingIntent.GetBroadcast(_context, (int)reminder.Id, intent,
+            PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable)
+            ?? throw new InvalidOperationException("Não foi possível criar o alarme do lembrete.");
     }
 
     private void EnsureChannel()
     {
-        if (Build.VERSION.SdkInt >= BuildVersionCodes.O)
+        var channel = new NotificationChannel(ChannelId, "Lembretes de aferição", NotificationImportance.Default)
         {
-            var channel = new NotificationChannel(ChannelId, "Lembretes de aferição", NotificationImportance.Default)
-            {
-                Description = "Lembretes para aferir a pressão"
-            };
-            _manager.CreateNotificationChannel(channel);
-        }
+            Description = "Lembretes para aferir a pressão"
+        };
+        _manager.CreateNotificationChannel(channel);
     }
 
     private static DateTimeOffset NextTrigger(Reminder reminder)
