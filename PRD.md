@@ -156,7 +156,7 @@ O dashboard deverá mostrar:
 - Fatores associados às medições;
 - Frequência cardíaca média, quando disponível.
 
-Gráficos previstos: linha temporal, comparação de médias, calendário de registros e relação entre medida e fatores contextuais.
+Gráficos previstos: linha temporal, comparação de médias, calendário de registros e contagem dos fatores contextuais registrados.
 
 ### 4.6 Relatórios
 

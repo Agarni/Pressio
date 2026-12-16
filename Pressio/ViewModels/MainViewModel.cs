@@ -12,6 +12,7 @@ using Microsoft.Data.Sqlite;
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Pressio.Models;
 using Pressio.Services;
 using ReactiveUI;
@@ -60,8 +61,6 @@ public class MainViewModel : ViewModelBase
     public string AfterMedicationSummary { get; private set; } = "—";
     public IReadOnlyList<TimeSlotInfo> TimeDistribution { get; private set; } = Array.Empty<TimeSlotInfo>();
     public IReadOnlyList<ContextCountInfo> ContextCounts { get; private set; } = Array.Empty<ContextCountInfo>();
-    public IReadOnlyList<CorrelationInfo> Correlations { get; private set; } = Array.Empty<CorrelationInfo>();
-    public bool HasCorrelations => Correlations.Count > 0;
     public bool HasReadings => Measurements.Count > 0;
     public PressureCategory? LastReadingCategory => Measurements.FirstOrDefault()?.Category;
     public string LastReadingCategoryLabel => LastReadingCategory is { } c ? BloodPressureClassification.Label(c) : string.Empty;
@@ -87,7 +86,6 @@ public class MainViewModel : ViewModelBase
     private long? _editingPatientId;
     private bool _returnToProfileList;
     private bool _isAboutVisible;
-    private bool _isAboutSplash = true;
     private bool _isConfirmDialogVisible;
     private string _confirmMessage = string.Empty;
     private ConfirmationAction _pendingConfirmation;
@@ -107,10 +105,6 @@ public class MainViewModel : ViewModelBase
     private string _reminderNoticeMessage = string.Empty;
     private string _syncNotifier = string.Empty;
     private bool _syncNotifierIsError;
-    private bool _isSplashVisible;
-    private string _splashMessage = string.Empty;
-    private bool _splashMinElapsed;
-    private bool _splashSyncFinished;
     private bool _syncInProgress;
     private string _lastUploadedSnapshot = string.Empty;
     private readonly HashSet<(long Id, DateTime Date)> _firedReminders = new();
@@ -189,7 +183,6 @@ public class MainViewModel : ViewModelBase
     public bool IsAboutVisible { get => _isAboutVisible; private set { this.RaiseAndSetIfChanged(ref _isAboutVisible, value); this.RaisePropertyChanged(nameof(IsAboutDialogVisible)); this.RaisePropertyChanged(nameof(IsAboutMobilePageVisible)); } }
     public bool IsAboutDialogVisible => IsAboutVisible && !IsMobileLayout;
     public bool IsAboutMobilePageVisible => IsAboutVisible && IsMobileLayout;
-    public bool IsAboutCloseVisible => !_isAboutSplash;
     public string AppVersion { get => _appVersion; private set => this.RaiseAndSetIfChanged(ref _appVersion, value); }
     public string DatabaseSizeText { get => _databaseSizeText; private set => this.RaiseAndSetIfChanged(ref _databaseSizeText, value); }
     public string DatabasePathText { get => _databasePathText; private set => this.RaiseAndSetIfChanged(ref _databasePathText, value); }
@@ -358,7 +351,7 @@ public class MainViewModel : ViewModelBase
         _syncService = new SyncService(_measurementRepository, _reminderRepository, _settingsRepository, _settingsRepository.GetOrCreateSyncDeviceId());
         // Basear do snapshot local: compara com o último enviado para detectar alterações não sincronizadas.
         _lastUploadedSnapshot = _syncService.Serialize(_syncService.BuildLocalSnapshot());
-        ShowAboutCommand = ReactiveCommand.Create(() => { _isAboutSplash = false; this.RaisePropertyChanged(nameof(IsAboutCloseVisible)); RefreshDiagnostics(); IsAboutVisible = true; });
+        ShowAboutCommand = ReactiveCommand.Create(() => { RefreshDiagnostics(); IsAboutVisible = true; });
         CloseAboutCommand = ReactiveCommand.Create(() => { IsAboutVisible = false; });
         CancelDeleteCommand = ReactiveCommand.Create(() => { IsConfirmDialogVisible = false; });
         ConfirmDeleteCommand = ReactiveCommand.Create(ExecuteConfirmedDelete);
@@ -391,15 +384,6 @@ public class MainViewModel : ViewModelBase
         ReminderForm.CancelRequested += () => { IsReminderFormVisible = false; };
         try { Signal.Interval(TimeSpan.FromSeconds(20), RxSchedulers.MainThreadScheduler).Subscribe(_ => CheckDueReminders()); } catch { }
         RescheduleEnabledReminders();
-        _isAboutSplash = false;
-        if (!IsMobileLayout)
-        {
-            _isAboutSplash = true;
-            this.RaisePropertyChanged(nameof(IsAboutCloseVisible));
-            RefreshDiagnostics();
-            IsAboutVisible = true;
-            Signal.Timer(TimeSpan.FromMilliseconds(1800), RxSchedulers.MainThreadScheduler).Subscribe(_ => { _isAboutSplash = false; this.RaisePropertyChanged(nameof(IsAboutCloseVisible)); IsAboutVisible = false; });
-        }
         ExportCsvCommand = ReactiveCommand.CreateFromTask(ExportCsv);
         ExportPdfCommand = ReactiveCommand.CreateFromTask(ExportPdf);
         ExportLetterCommand = ReactiveCommand.CreateFromTask(ExportLetter);
@@ -409,41 +393,15 @@ public class MainViewModel : ViewModelBase
         RestoreCommand = ReactiveCommand.CreateFromTask(Restore);
         LoadAppSettings();
         ReloadPatients();
-        ShowSplash();
-        if (_supabase.IsAuthenticated) _ = SyncCloudAsync(SyncMode.Startup);
+        // Prioriza a primeira renderização dos dados locais antes de iniciar a rede.
+        if (_supabase.IsAuthenticated)
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_supabase.IsAuthenticated) _ = SyncCloudAsync(SyncMode.Startup);
+            }, DispatcherPriority.Background);
         // Sincroniza automaticamente enquanto o app fica aberto (silencioso; mostra só erro).
         Signal.Interval(TimeSpan.FromMinutes(SyncIntervalMinutes), RxSchedulers.MainThreadScheduler)
             .Subscribe(_tick => { if (_supabase.IsAuthenticated) _ = SyncCloudAsync(SyncMode.Periodic); });
-    }
-
-    private void ShowSplash()
-    {
-        if (!IsMobileLayout) return;
-        IsSplashVisible = true;
-        SplashMessage = _supabase.IsAuthenticated ? "Sincronizando dados com a nuvem…" : string.Empty;
-        _splashMinElapsed = false;
-        _splashSyncFinished = !_supabase.IsAuthenticated;
-        Signal.Timer(TimeSpan.FromMilliseconds(1300), RxSchedulers.MainThreadScheduler).Subscribe(_ =>
-        {
-            _splashMinElapsed = true;
-            TryDismissSplash();
-        });
-        Signal.Timer(TimeSpan.FromMilliseconds(4500), RxSchedulers.MainThreadScheduler).Subscribe(_ =>
-        {
-            TryDismissSplash(force: true);
-        });
-    }
-
-    private void FinishStartupSplash()
-    {
-        _splashSyncFinished = true;
-        TryDismissSplash();
-    }
-
-    private void TryDismissSplash(bool force = false)
-    {
-        if (!IsMobileLayout || !IsSplashVisible) return;
-        if (force || (_splashMinElapsed && _splashSyncFinished)) IsSplashVisible = false;
     }
 
     private void LoadAppSettings()
@@ -519,7 +477,7 @@ public class MainViewModel : ViewModelBase
             {
                 var msg = "Sessão inválida. Faça login novamente.";
                 if (isManual) SetSyncError(msg);
-                else if (isStartup) { SetSyncBanner(msg, isError: true); FinishStartupSplash(); }
+                else if (isStartup) SetSyncBanner(msg, isError: true);
                 return;
             }
             // Garante um access token válido (renova se o anterior expirou).
@@ -538,7 +496,7 @@ public class MainViewModel : ViewModelBase
                     Settings.AuthUserEmail = string.Empty;
                 }
                 if (isManual) SetSyncError(msg);
-                else if (isStartup) { SetSyncBanner(msg, isError: true); FinishStartupSplash(); }
+                else if (isStartup) SetSyncBanner(msg, isError: true);
                 return;
             }
             _settingsRepository.SaveAuthSession(_supabase.SerializeSession());
@@ -549,8 +507,7 @@ public class MainViewModel : ViewModelBase
             _syncService.CompactTombstones();
             _settingsRepository.SaveLastSyncAtUtc(DateTimeOffset.UtcNow);
             LastSyncText = DateTimeOffset.UtcNow.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
-            if (isStartup) { FinishStartupSplash(); SetSyncBanner("", isError: false); }
-            else if (isManual) { SetSyncBanner("", isError: false); ShowMessage("Sincronizado com a nuvem."); }
+            if (isManual) ShowMessage("Sincronizado com a nuvem.");
         }
         catch (Exception ex)
         {
@@ -563,14 +520,13 @@ public class MainViewModel : ViewModelBase
                 || ex is System.Net.WebException;
             if (isManual)
                 ShowMessage("Falha ao sincronizar: " + ex.Message);
-            else if (isStartup)
-            {
-                FinishStartupSplash();
-                if (!isNetwork) SetSyncBanner("Falha ao sincronizar: " + ex.Message, isError: true);
-            }
+            else if (isStartup && !isNetwork)
+                SetSyncBanner("Falha ao sincronizar: " + ex.Message, isError: true);
         }
         finally
         {
+            if ((isStartup || isManual) && !SyncNotifierIsError)
+                SetSyncBanner(string.Empty, isError: false);
             _syncInProgress = false;
         }
     }
@@ -606,8 +562,7 @@ public class MainViewModel : ViewModelBase
 
         Settings.IsAuthenticated = false;
         Settings.AuthUserEmail = string.Empty;
-        ReloadPatients();
-        ReloadMeasurements();
+        ReloadPatients(); // A seleção do usuário já recarrega as medições.
         ReloadReminders();
         ReloadProfileList();
         Notify("Sessão encerrada e dados deste aparelho removidos.", "Sair");
@@ -693,8 +648,7 @@ public class MainViewModel : ViewModelBase
     {
         var merged = _syncService.ApplyRemote(remoteJson);
         var msg = $"Sincronizado às {DateTime.Now:HH:mm} — {merged.Patients.Count} usuários, {merged.Measurements.Count} medições, {merged.Reminders.Count} lembretes.";
-        ReloadPatients();
-        ReloadMeasurements();
+        ReloadPatients(); // A seleção do usuário já recarrega as medições.
         ReloadReminders();
         RescheduleEnabledReminders();
         if (showMessage) ShowMessage(msg);
@@ -706,10 +660,6 @@ public class MainViewModel : ViewModelBase
     // Notificação in-app via DialogService (funciona em todas as plataformas, incl. mobile).
     public void ShowMessage(string message) => _ = Dialog.ShowInfoAsync("Pressio", message);
     public void Notify(string message, string title = "Pressio") => _ = Dialog.ShowInfoAsync(title, message);
-    // Splash de abertura (mobile): tela de marca que some ao terminar a sincronização inicial.
-    public bool IsSplashVisible { get => _isSplashVisible; private set => this.RaiseAndSetIfChanged(ref _isSplashVisible, value); }
-    public string SplashMessage { get => _splashMessage; set { this.RaiseAndSetIfChanged(ref _splashMessage, value); this.RaisePropertyChanged(nameof(HasSplashMessage)); } }
-    public bool HasSplashMessage => !string.IsNullOrEmpty(SplashMessage);
 
     private void SaveMeasurement()
     {
@@ -1164,7 +1114,6 @@ public class MainViewModel : ViewModelBase
         AfterMedicationSummary = DashboardCalculator.MedicationSummary(ordered, MedicationTiming.AfterMedication);
         TimeDistribution = DashboardCalculator.TimeDistribution(ordered);
         ContextCounts = DashboardCalculator.ContextCounts(ordered);
-        Correlations = DashboardCalculator.Correlations(ordered);
         // O gráfico respeita o período selecionado (Hoje / 7 / 15 / 30 dias).
         var cutoff = ChartCutoff;
         var chartData = ordered.Where(m => m.MeasuredAt >= cutoff).ToList();
@@ -1212,8 +1161,6 @@ public class MainViewModel : ViewModelBase
         this.RaisePropertyChanged(nameof(AfterMedicationSummary));
         this.RaisePropertyChanged(nameof(TimeDistribution));
         this.RaisePropertyChanged(nameof(ContextCounts));
-        this.RaisePropertyChanged(nameof(Correlations));
-        this.RaisePropertyChanged(nameof(HasCorrelations));
         this.RaisePropertyChanged(nameof(HasReadings));
         this.RaisePropertyChanged(nameof(LastReadingCategory));
         this.RaisePropertyChanged(nameof(LastReadingCategoryLabel));

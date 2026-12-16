@@ -25,7 +25,7 @@
 - ✔ **Gestos no mobile** — swipe da borda esquerda → voltar (dispensa o botão) e toque na barra de status → rolar ao topo.
 - ✔ **Apple Health (iOS)** — exportar as medições para o app Saúde (HealthKit), sem conta de terceiros.
 - ✔ **Android "Pressio"** — renomeado (não "Pressio.Android") e splash com o ícone do app (não o logo Avalonia).
-- ✔ **Correlações com defasagem temporal + significância** — compara a pressão nas horas seguintes ao fator vs. sem o fator recente; mín. de amostras e selo "Tendência".
+- ✔ **Abertura com dados locais** — sincronização em segundo plano e remoção do painel de correlações. Veja as [medições de desempenho](DESEMPENHO.md).
 - ✔ **Testes de integração (lógica)** — `MeasurementFilter` (filtros) e `ReminderDueCalculator` (lembretes devidos) extraídos e testados; dashboard já coberto.
 - ✔ **Tela "Sobre" com diagnóstico** — versão, caminho/tamanho do banco e último sync.
 - ✔ **Ações de registro no próprio card (mobile)** — Editar/Excluir aparecem **somente no card selecionado** (via pseudo-classe `:selected`), sem cortar texto; lápis/lixeira do topo removidos.
@@ -57,7 +57,6 @@ Alternativas sem servidor (candidatas, da mais simples à mais robusta):
 
 ## 2. Utilidade (valor imediato)
 
-- ✔ **Insights de correlação** — compara a pressão média nas horas seguintes a cada fator (café, estresse etc.) com as sem o fator recente; mínimo de amostras por grupo e selo "Tendência" quando a amostra é pequena.
 - **Lembrete pós-consulta** 🟢 — sugestão de nova rotina/aferição ao final.
 - ✔ **Histórico com mais contexto no gráfico** — pontos coloridos por faixa, seletor de período (Hoje/7/15/30 dias) e rótulos em zigue-zague com clamp (a última etiqueta não é cortada, sem sobreposição); gráfico responsivo (`Viewbox Uniform`, sem distorção).
 
@@ -80,5 +79,5 @@ Alternativas sem servidor (candidatas, da mais simples à mais robusta):
 
 1. 🔴 **Sincronização na nuvem (Supabase)** — implementada (Auth + RLS por usuário).
 2. 🟢 **Faixas de classificação** + 🟢 **média móvel por horário** — rápidas e visíveis.
-3. 🟡 **Correlações com defasagem temporal** + 🟡 **testes de integração** — implementados.
+3. 🟡 **Testes de integração** — implementados.
 4. 🔴 **PDF multiplataforma (PDFsharp)** + **Apple Health (iOS)** — implementados.
