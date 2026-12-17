@@ -167,6 +167,7 @@ public partial class MainViewModel : ViewModelBase
             this.RaiseAndSetIfChanged(ref _selectedPatient, value);
             if (value is not null) _settingsRepository.SaveLastPatientId(value.Id);
             ReloadMeasurements();
+            RefreshHealthStatus();
             this.RaisePropertyChanged(nameof(PatientName)); this.RaisePropertyChanged(nameof(Initials));
         }
     }
@@ -416,12 +417,14 @@ public partial class MainViewModel : ViewModelBase
         ExportCsvCommand = ReactiveCommand.CreateFromTask(ExportCsv);
         ExportPdfCommand = ReactiveCommand.CreateFromTask(ExportPdf);
         ExportLetterCommand = ReactiveCommand.CreateFromTask(ExportLetter);
+        AnalysisCommand = ReactiveCommand.Create<string>(ChangeAnalysis);
         InitializeHealthExport();
         SendToHealthCommand = ReactiveCommand.CreateFromTask(SendToHealth);
         ShowReportOptionsCommand = ReactiveCommand.CreateFromTask(ShowReportOptions);
         BackupCommand = ReactiveCommand.CreateFromTask(Backup);
         RestoreCommand = ReactiveCommand.CreateFromTask(Restore);
         LoadAppSettings();
+        RefreshDiagnostics();
         ReloadPatients();
         if (IsHealthExportAvailable) Dispatcher.UIThread.Post(RetryHealthExport, DispatcherPriority.Background);
         // Prioriza a primeira renderização dos dados locais antes de iniciar a rede.
@@ -497,6 +500,8 @@ public partial class MainViewModel : ViewModelBase
     {
         if (_syncInProgress) return;
         _syncInProgress = true;
+        this.RaisePropertyChanged(nameof(CloudStatus));
+        var completed = false;
         var isStartup = mode == SyncMode.Startup;
         var isManual = mode == SyncMode.Manual;
         // Abrir e manual mostram o progresso; o periódico é silencioso (mostra erro só).
@@ -537,6 +542,7 @@ public partial class MainViewModel : ViewModelBase
             _lastUploadedSnapshot = mergedJson;
             _syncService.CompactTombstones();
             _settingsRepository.SaveLastSyncAtUtc(DateTimeOffset.UtcNow);
+            completed = true;
             LastSyncText = DateTimeOffset.UtcNow.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
             if (isManual) ShowMessage("Sincronizado com a nuvem.");
         }
@@ -559,6 +565,10 @@ public partial class MainViewModel : ViewModelBase
             if ((isStartup || isManual) && !SyncNotifierIsError)
                 SetSyncBanner(string.Empty, isError: false);
             _syncInProgress = false;
+            _cloudFailed = !completed;
+            this.RaisePropertyChanged(nameof(SyncButtonText));
+            if (completed && SyncNotifierIsError) SetSyncBanner(string.Empty, isError: false);
+            this.RaisePropertyChanged(nameof(CloudStatus));
         }
     }
 
@@ -587,6 +597,8 @@ public partial class MainViewModel : ViewModelBase
         // Apaga SOMENTE no dispositivo (DELETE real no banco local — NÃO gera tombstones,
         // então a nuvem não é afetada; ao entrar de novo o sync restaura).
         DisableHealthExport();
+        _cloudFailed = false;
+        this.RaisePropertyChanged(nameof(SyncButtonText));
         _measurementRepository.ClearAllData();
         _reminderRepository.ClearAllData();
         _settingsRepository.ClearAuthSession();
@@ -833,12 +845,12 @@ public partial class MainViewModel : ViewModelBase
         var last = _settingsRepository.GetLastPatientId();
         SelectedPatient = last != 0 && Patients.FirstOrDefault(p => p.Id == last) is { } p ? p : Patients.FirstOrDefault();
         if (IsProfileListVisible) RefreshProfileList();
-        RefreshHealthStatus();
+        this.RaisePropertyChanged(nameof(CloudStatus));
     }
 
     private async Task ShowReportOptions()
     {
-        if (SelectedPatient is null || Measurements.Count == 0) { Notify("Não há medições para exportar."); return; }
+        if (SelectedPatient is null) { Notify("Não há medições para exportar."); return; }
         var options = new List<string> { "Carta ao médico", "Exportar PDF", "Exportar CSV" };
         var healthLabel = $"Enviar {SelectedPatient!.Name} para o Saúde";
         if (IsHealthExportAvailable) options.Add(healthLabel);
@@ -853,8 +865,9 @@ public partial class MainViewModel : ViewModelBase
     }
 
     private async Task ExportCsv()
-    {        if (SelectedPatient is null || Measurements.Count == 0) { Notify("Não há medições para exportar."); return; }
-        var (report, truncated) = BuildReportSet();
+    {
+        if (SelectedPatient is null) { Notify("Não há medições para exportar."); return; }
+        var report = BuildReportSet();
         if (report.Count == 0) { Notify("Não há medições no período selecionado."); return; }
         var file = await RequestExportPath("csv", "CSV");
         if (file is null) { Notify("Exportação cancelada."); return; }
@@ -873,14 +886,14 @@ public partial class MainViewModel : ViewModelBase
 
     private async Task ExportPdf()
     {
-        if (SelectedPatient is null || Measurements.Count == 0) { Notify("Não há medições para exportar."); return; }
-        var (report, truncated) = BuildReportSet();
+        if (SelectedPatient is null) { Notify("Não há medições para exportar."); return; }
+        var report = BuildReportSet();
         if (report.Count == 0) { Notify("Não há medições no período selecionado."); return; }
         var file = await RequestExportPath("pdf", "PDF");
         if (file is null) { Notify("Exportação cancelada."); return; }
         try
         {
-            var ok = await ExportPdfBytes(file, SelectedPatient, report, ReportDescription(report), truncated);
+            var ok = await ExportPdfBytes(file, SelectedPatient, report, ReportDescription(report));
             if (!ok) throw new InvalidOperationException("Não foi possível gravar o arquivo.");
         }
         catch (Exception ex) { Notify("Falha ao gerar o PDF: " + ex.Message, "Exportar PDF"); return; }
@@ -890,8 +903,8 @@ public partial class MainViewModel : ViewModelBase
 
     private async Task ExportLetter()
     {
-        if (SelectedPatient is null || Measurements.Count == 0) { Notify("Não há medições para exportar."); return; }
-        var (report, truncated) = BuildReportSet();
+        if (SelectedPatient is null) { Notify("Não há medições para exportar."); return; }
+        var report = BuildReportSet();
         if (report.Count == 0) { Notify("Não há medições no período selecionado."); return; }
         var file = await RequestExportPath("pdf", "PDF da carta");
         if (file is null) { Notify("Exportação cancelada."); return; }
@@ -905,10 +918,10 @@ public partial class MainViewModel : ViewModelBase
         await ConfirmOpenExport(file);
     }
 
-    private static async Task<bool> ExportPdfBytes(IStorageFile file, Patient patient, IReadOnlyList<BloodPressureMeasurement> report, string description, bool truncated)
+    private static async Task<bool> ExportPdfBytes(IStorageFile file, Patient patient, IReadOnlyList<BloodPressureMeasurement> report, string description)
     {
         using var ms = new MemoryStream();
-        PdfReportService.Export(ms, patient, report, description, truncated);
+        PdfReportService.Export(ms, patient, report, description);
         return await StorageWriter.Service.WriteAsync(file, ms.ToArray());
     }
 
@@ -929,8 +942,8 @@ public partial class MainViewModel : ViewModelBase
         if (!ok) Notify("Não foi possível abrir o arquivo automaticamente.", "Abrir arquivo");
     }
 
-    private (List<BloodPressureMeasurement> Items, bool Truncated) BuildReportSet()
-        => DashboardCalculator.FilterByPeriod(Measurements, ReportPeriod, ReportStartDate, ReportEndDate);
+    private List<BloodPressureMeasurement> BuildReportSet()
+        => DashboardCalculator.FilterByPeriod(FilteredHistory(FilterPeriod), ReportPeriod, ReportStartDate, ReportEndDate);
 
     private string ReportDescription(IReadOnlyList<BloodPressureMeasurement> report)
     {
@@ -1116,9 +1129,8 @@ public partial class MainViewModel : ViewModelBase
         AfterMedicationSummary = DashboardCalculator.MedicationSummary(ordered, MedicationTiming.AfterMedication);
         TimeDistribution = DashboardCalculator.TimeDistribution(ordered);
         ContextCounts = DashboardCalculator.ContextCounts(ordered);
-        // O gráfico respeita o período selecionado (Hoje / 7 / 15 / 30 dias).
-        var cutoff = ChartCutoff;
-        var chartData = ordered.Where(m => m.MeasuredAt >= cutoff).ToList();
+        var chartData = AnalysisOpen ? Analyze() : ReadingPeriod.Current(ChartPeriod, DateTime.Today).Select(ordered);
+        MeanLines = new StreamGeometry();
         ClearChartSelection();
         _chartReadings.Clear();
         if (chartData.Count == 0)
@@ -1136,7 +1148,20 @@ public partial class MainViewModel : ViewModelBase
             var markerSize = Math.Clamp(spacing - 2, 3, 8);
             double X(int i) => chartData.Count == 1 ? ChartLabelLayout.Width / 2 : 5 + i * spacing;
             // Reserva faixas para os rótulos e espaço para a curvatura entre pontos.
-            double Y(int v) => 112 - ((v - min) * 74d / (max - min));
+            double Y(double v) => 112 - ((v - min) * 74d / (max - min));
+            if (AnalysisOpen)
+            {
+                var lines = new StreamGeometry();
+                using (var pen = lines.Open())
+                {
+                    foreach (double mean in new[] { chartData.Average(m => m.Systolic), chartData.Average(m => m.Diastolic) })
+                    {
+                        pen.BeginFigure(new Point(0, Y(mean)), false);
+                        pen.LineTo(new Point(500, Y(mean)));
+                    }
+                }
+                MeanLines = lines;
+            }
             var systolic = chartData.Select((x, i) => new Point(X(i), Y(x.Systolic))).ToList();
             var diastolic = chartData.Select((x, i) => new Point(X(i), Y(x.Diastolic))).ToList();
             SystolicLine = ChartPathBuilder.BuildSmooth(systolic);
@@ -1162,19 +1187,12 @@ public partial class MainViewModel : ViewModelBase
         this.RaisePropertyChanged(nameof(AfterMedicationSummary));
         this.RaisePropertyChanged(nameof(TimeDistribution));
         this.RaisePropertyChanged(nameof(ContextCounts));
+        this.RaisePropertyChanged(nameof(MeanLines));
         this.RaisePropertyChanged(nameof(HasChartReadings));
         this.RaisePropertyChanged(nameof(HasReadings));
         this.RaisePropertyChanged(nameof(LastReadingCategory));
         this.RaisePropertyChanged(nameof(LastReadingCategoryLabel));
     }
-
-    private DateTime ChartCutoff => ChartPeriod switch
-    {
-        "Hoje" => DateTime.Today,
-        "Últimos 7 dias" => DateTime.Today.AddDays(-6),
-        "Últimos 15 dias" => DateTime.Today.AddDays(-14),
-        _ => DateTime.Today.AddDays(-29)
-    };
 
     private void ReloadReminders()
     {
@@ -1268,6 +1286,7 @@ public partial class MainViewModel : ViewModelBase
         if (IsConfirmDialogVisible) { IsConfirmDialogVisible = false; return true; }
         if (IsReminderFormVisible) { IsReminderFormVisible = false; return true; }
         if (IsRemindersVisible) { IsRemindersVisible = false; return true; }
+        if (AnalysisOpen) { ChangeAnalysis("Fechar"); return true; }
         if (IsAboutVisible) { IsAboutVisible = false; return true; }
         if (IsSettingsVisible) { IsSettingsVisible = false; return true; }
         if (IsProfileListVisible) { IsProfileListVisible = false; return true; }

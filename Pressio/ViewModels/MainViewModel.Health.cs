@@ -10,7 +10,13 @@ namespace Pressio.ViewModels;
 public partial class MainViewModel
 {
     private HealthExportCoordinator? _health;
-    private bool _healthPending;
+    private bool _healthPending, _cloudFailed;
+    public string SyncButtonText => _cloudFailed ? "Tentar novamente" : "Sincronizar";
+    public string CloudStatus => _syncInProgress ? "Sincronizando…" : !_supabase.IsAuthenticated
+        ? "Nuvem desconectada" : _cloudFailed ? "Falha na sincronização" : "Nuvem conectada";
+    public ReactiveCommand<Unit, Unit> RetrySyncCommand { get; private set; } = null!;
+    public bool CanRetryHealth => _healthPending && _health?.PatientSyncId != null;
+    public ReactiveCommand<Unit, Unit> RetryHealthCommand { get; private set; } = null!;
     private string _healthStatus = string.Empty;
     public string HealthStatus { get => _healthStatus; private set => this.RaiseAndSetIfChanged(ref _healthStatus, value); }
     public string HealthAction => _health?.PatientSyncId == null ? "Ativar envio automático" : "Desativar envio automático";
@@ -18,6 +24,8 @@ public partial class MainViewModel
 
     private void InitializeHealthExport()
     {
+        RetrySyncCommand = ReactiveCommand.Create(SyncNow);
+        RetryHealthCommand = ReactiveCommand.Create(RetryHealthExport);
         ToggleHealthCommand = ReactiveCommand.CreateFromTask(ToggleHealthAsync);
         if (IsHealthExportAvailable)
             _health = new HealthExportCoordinator(_measurementRepository, HealthExport.Service);
@@ -29,11 +37,18 @@ public partial class MainViewModel
         var id = _health.PatientSyncId;
         var localId = id == null ? null : _measurementRepository.GetPatientIdBySyncId(id);
         var patient = Patients.FirstOrDefault(p => p.Id == localId);
-        if (id != null && patient == null) _health.Configure(null);
-        HealthStatus = patient == null
-            ? "Envio automático desativado neste iPhone."
-            : $"Envio automático de {patient.Name}, inclusive após sincronizar com o computador." +
-              (_healthPending ? " Há envios pendentes. Confira as permissões do Saúde e reabra o Pressio." : "");
+        if (id != null && patient == null) { _health.Configure(null); _healthPending = false; }
+        var profile = _health.PatientSyncId ?? (SelectedPatient is { } selected ? _measurementRepository.GetPatientSyncId(selected.Id) : null);
+        var last = profile == null ? null : _health.LastExport(profile);
+        var lastText = last?.ToString("dd/MM/yyyy HH:mm") ?? "sem registro";
+        this.RaisePropertyChanged(nameof(CanRetryHealth));
+        int pending = _health.PendingCount;
+        string queue = pending switch { 0 => "em dia", 1 => "1 pendente", _ => $"{pending} pendentes" };
+        HealthStatus = (patient == null
+            ? "Envio automático desativado."
+            : $"Automático · {patient.Name} · {queue}") +
+            $"\nÚltima exportação · {lastText}" +
+            (CanRetryHealth ? "\nFalha no envio. Confira as permissões do Saúde." : "");
         this.RaisePropertyChanged(nameof(HealthAction));
     }
 
@@ -95,6 +110,7 @@ public partial class MainViewModel
             if (!await HealthExport.Service.RequestAuthorizationAsync()) { ShowHealthError(); return; }
             var count = await _health.SendManualAsync(id, ids);
             if (count < 0) { ShowHealthError(); return; }
+            RefreshHealthStatus();
             Notify(count == 0 ? "Todas as aferições selecionadas já foram processadas."
                 : $"Envio de {patient.Name} concluído. Aferições verificadas: {count}.", "App Saúde");
             RetryHealthExport();

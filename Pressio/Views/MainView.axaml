@@ -27,6 +27,7 @@
             <Canvas ClipToBounds="True">
               <Line StartPoint="0,112" EndPoint="500,112" Stroke="{DynamicResource PressioBorderBrush}" StrokeThickness="1" />
               <Line StartPoint="0,38" EndPoint="500,38" Stroke="{DynamicResource PressioBorderBrush}" StrokeThickness="1" />
+              <Path Data="{Binding MeanLines}" IsVisible="{Binding ShowMeans}" Stroke="{DynamicResource PressioPrimaryBrush}" StrokeDashArray="5,4" StrokeThickness="1.6" Opacity="0.75" />
               <Path Data="{Binding SystolicLine}" Stroke="{DynamicResource PressioPrimaryBrush}" StrokeThickness="3" />
               <Path Data="{Binding DiastolicLine}" Stroke="{DynamicResource PressioMutedBrush}" StrokeThickness="2" />
             </Canvas>
@@ -87,6 +88,7 @@
                   <DataTemplate x:DataType="m:ChartReading">
                     <StackPanel>
                       <TextBlock Text="{Binding Measurement.DisplayValue}" TextAlignment="Center" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource PressioPrimaryBrush}" />
+                      <TextBlock Text="{Binding PulseText}" IsVisible="{Binding HasPulse}" TextAlignment="Center" FontSize="14" Foreground="{DynamicResource PressioMutedBrush}" />
                       <TextBlock Text="{Binding Measurement.DisplayDate}" TextAlignment="Center" TextWrapping="Wrap" FontSize="14" Foreground="{DynamicResource PressioTextBrush}" />
                     </StackPanel>
                   </DataTemplate>
@@ -98,6 +100,15 @@
           </Border>
         </Grid>
       </StackPanel>
+    </DataTemplate>
+    <DataTemplate x:Key="CloudInfo" x:DataType="vm:MainViewModel">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,6">
+        <StackPanel VerticalAlignment="Center" Spacing="3">
+          <TextBlock Text="{Binding CloudStatus}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource PressioTextBrush}" />
+          <TextBlock Text="{Binding LastSyncText, StringFormat='Última sincronização · {0}'}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource PressioMutedBrush}" />
+        </StackPanel>
+        <Button Grid.Column="1" Classes="secondary-button" Padding="10" Content="{Binding SyncButtonText}" Command="{Binding RetrySyncCommand}" VerticalAlignment="Center" />
+      </Grid>
     </DataTemplate>
   </UserControl.Resources>
   <UserControl.Styles>
@@ -163,11 +174,13 @@
           </Grid>
           <Border Background="{DynamicResource PressioSurfaceBrush}" BorderBrush="{DynamicResource PressioBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="20"><StackPanel Spacing="10"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Evolução da pressão" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource PressioTextBrush}" VerticalAlignment="Center" /><Border Grid.Column="1" Background="{DynamicResource PressioBackgroundBrush}" CornerRadius="12" Padding="3"><StackPanel Orientation="Horizontal" Spacing="2"><Button Classes="segment" Classes.selected="{Binding ChartPeriod, Converter={StaticResource Eq}, ConverterParameter='Hoje'}" Content="Hoje" Command="{Binding SetChartPeriodCommand}" CommandParameter="Hoje" /><Button Classes="segment" Classes.selected="{Binding ChartPeriod, Converter={StaticResource Eq}, ConverterParameter='Últimos 7 dias'}" Content="7 dias" Command="{Binding SetChartPeriodCommand}" CommandParameter="Últimos 7 dias" /><Button Classes="segment" Classes.selected="{Binding ChartPeriod, Converter={StaticResource Eq}, ConverterParameter='Últimos 15 dias'}" Content="15 dias" Command="{Binding SetChartPeriodCommand}" CommandParameter="Últimos 15 dias" /><Button Classes="segment" Classes.selected="{Binding ChartPeriod, Converter={StaticResource Eq}, ConverterParameter='Últimos 30 dias'}" Content="30 dias" Command="{Binding SetChartPeriodCommand}" CommandParameter="Últimos 30 dias" /></StackPanel></Border></Grid>
             <ContentControl Content="{Binding}" ContentTemplate="{StaticResource PressureChart}" HorizontalContentAlignment="Stretch" FontSize="11" />
+            <Button Classes="secondary-button" Content="Ampliar e comparar períodos" Command="{Binding AnalysisCommand}" CommandParameter="Abrir" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="10" />
           </StackPanel></Border>
           <Border Background="{DynamicResource PressioSurfaceBrush}" BorderBrush="{DynamicResource PressioBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="20"><StackPanel Spacing="10"><TextBlock Text="Medicação" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource PressioTextBrush}" /><Grid ColumnDefinitions="*,*" ColumnSpacing="12"><StackPanel Spacing="3"><TextBlock Text="Antes" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource PressioMutedBrush}" /><TextBlock Text="{Binding BeforeMedicationSummary}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource PressioTextBrush}" TextWrapping="Wrap" /></StackPanel><StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="Depois" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource PressioMutedBrush}" /><TextBlock Text="{Binding AfterMedicationSummary}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource PressioTextBrush}" TextWrapping="Wrap" /></StackPanel></Grid></StackPanel></Border>
           <Border Background="{DynamicResource PressioSurfaceBrush}" BorderBrush="{DynamicResource PressioBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="20"><StackPanel Spacing="10"><TextBlock Text="Médias por horário" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource PressioTextBrush}" /><ItemsControl ItemsSource="{Binding TimeDistribution}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate x:DataType="m:TimeSlotInfo"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource PressioMutedBrush}" /><StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"><TextBlock Text="{Binding AverageText}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource PressioTextBrush}" /><TextBlock Text="{Binding Count, StringFormat='{}{0}x'}" FontSize="12" Foreground="{DynamicResource PressioMutedBrush}" /></StackPanel></Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel></Border>
           <Border Background="{DynamicResource PressioSurfaceBrush}" BorderBrush="{DynamicResource PressioBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="20"><StackPanel Spacing="10"><TextBlock Text="Fatores associados" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource PressioTextBrush}" /><ItemsControl ItemsSource="{Binding ContextCounts}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate x:DataType="m:ContextCountInfo"><Border Background="{DynamicResource PressioBackgroundBrush}" CornerRadius="12" Padding="10,5" Margin="0,0,8,8"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource PressioTextBrush}" /><TextBlock Text="{Binding Count}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource PressioPrimaryBrush}" /></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel></Border>
           <Border Background="{DynamicResource PressioBannerBrush}" CornerRadius="16" Padding="22"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="4"><TextBlock Text="Relatório do usuário" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource PressioBannerTextBrush}" /><TextBlock Text="Exporte o histórico para compartilhar em uma consulta." FontSize="12" Foreground="{DynamicResource PressioBannerTextBrush}" /></StackPanel><StackPanel Grid.Column="1" Orientation="Vertical" Spacing="8" HorizontalAlignment="Right"><ComboBox ItemsSource="{Binding ReportPeriodOptions}" SelectedItem="{Binding ReportPeriod}" MinWidth="160" Foreground="{DynamicResource PressioBannerTextBrush}" /><StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsCustomReportPeriod}"><CalendarDatePicker SelectedDate="{Binding ReportStartDate}" PlaceholderText="De" MinWidth="120" /><CalendarDatePicker SelectedDate="{Binding ReportEndDate}" PlaceholderText="Até" MinWidth="120" /></StackPanel><StackPanel Orientation="Horizontal" Spacing="8"><Button Classes="primary-button" Content="Carta ao médico" Command="{Binding ExportLetterCommand}" Padding="14,9" /><Button Classes="primary-button" Content="Exportar PDF" Command="{Binding ExportPdfCommand}" Padding="14,9" /><Button Classes="primary-button" Content="Exportar CSV" Command="{Binding ExportCsvCommand}" Padding="14,9" /><Button Classes="primary-button" Content="Enviar para Saúde" Command="{Binding SendToHealthCommand}" Padding="14,9" IsVisible="{Binding IsHealthExportAvailable}" /></StackPanel></StackPanel></Grid></Border>
+          <ContentControl Content="{Binding}" ContentTemplate="{StaticResource CloudInfo}" HorizontalContentAlignment="Stretch" />
         </StackPanel>
 
       </Grid>
@@ -186,6 +199,7 @@
         <Border Background="{DynamicResource PressioSurfaceBrush}" BorderBrush="{DynamicResource PressioBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="18">
           <StackPanel Spacing="10"><TextBlock Text="Evolução da pressão" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource PressioTextBrush}" /><Border Background="{DynamicResource PressioBackgroundBrush}" CornerRadius="12" Padding="3" HorizontalAlignment="Left"><StackPanel Orientation="Horizontal" Spacing="2"><Button Classes="segment" Classes.selected="{Binding ChartPeriod, Converter={StaticResource Eq}, ConverterParameter='Hoje'}" Content="Hoje" Command="{Binding SetChartPeriodCommand}" CommandParameter="Hoje" /><Button Classes="segment" Classes.selected="{Binding ChartPeriod, Converter={StaticResource Eq}, ConverterParameter='Últimos 7 dias'}" Content="7 dias" Command="{Binding SetChartPeriodCommand}" CommandParameter="Últimos 7 dias" /><Button Classes="segment" Classes.selected="{Binding ChartPeriod, Converter={StaticResource Eq}, ConverterParameter='Últimos 15 dias'}" Content="15 dias" Command="{Binding SetChartPeriodCommand}" CommandParameter="Últimos 15 dias" /><Button Classes="segment" Classes.selected="{Binding ChartPeriod, Converter={StaticResource Eq}, ConverterParameter='Últimos 30 dias'}" Content="30 dias" Command="{Binding SetChartPeriodCommand}" CommandParameter="Últimos 30 dias" /></StackPanel></Border>
             <ContentControl Content="{Binding}" ContentTemplate="{StaticResource PressureChart}" HorizontalContentAlignment="Stretch" FontSize="14" />
+            <Button Classes="secondary-button" Content="Ampliar e comparar períodos" Command="{Binding AnalysisCommand}" CommandParameter="Abrir" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="10" />
           </StackPanel>
         </Border>
         <Border Background="{DynamicResource PressioSurfaceBrush}" BorderBrush="{DynamicResource PressioBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="18"><StackPanel Spacing="10"><TextBlock Text="Medicação" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource PressioTextBrush}" /><Grid ColumnDefinitions="*,*" ColumnSpacing="12"><StackPanel Spacing="3"><TextBlock Text="Antes" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource PressioMutedBrush}" /><TextBlock Text="{Binding BeforeMedicationSummary}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource PressioTextBrush}" TextWrapping="Wrap" /></StackPanel><StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="Depois" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource PressioMutedBrush}" /><TextBlock Text="{Binding AfterMedicationSummary}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource PressioTextBrush}" TextWrapping="Wrap" /></StackPanel></Grid></StackPanel></Border>
@@ -198,9 +212,11 @@
             <TextBlock Text="Relatório do usuário" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource PressioTextBrush}" />
             <TextBlock Text="Exporte o histórico para compartilhar em uma consulta, ou envie para o app Saúde." FontSize="14" Foreground="{DynamicResource PressioMutedBrush}" TextWrapping="Wrap" />
             <Button Classes="primary-button" Content="Mais opções de relatório" Command="{Binding ShowReportOptionsCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="18" Margin="0,6,0,0" />
+            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource CloudInfo}" HorizontalContentAlignment="Stretch" />
             <StackPanel IsVisible="{Binding IsHealthExportAvailable}" Spacing="8">
               <TextBlock Text="App Saúde" FontWeight="SemiBold" FontSize="17" Foreground="{DynamicResource PressioTextBrush}" />
               <TextBlock Text="{Binding HealthStatus}" TextWrapping="Wrap" FontSize="14" Foreground="{DynamicResource PressioMutedBrush}" />
+              <Button IsVisible="{Binding CanRetryHealth}" Classes="primary-button" Content="Tentar enviar novamente" Command="{Binding RetryHealthCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
               <Button Classes="secondary-button" Content="{Binding HealthAction}" Command="{Binding ToggleHealthCommand}"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12" />
             </StackPanel>
@@ -209,6 +225,78 @@
       </StackPanel>
     </ScrollViewer>
 
+    <Border Grid.RowSpan="2" IsVisible="{Binding AnalysisOpen}" Background="{DynamicResource PressioBackgroundBrush}">
+      <Grid RowDefinitions="Auto,*" MaxWidth="980">
+        <Grid ColumnDefinitions="*,Auto" Margin="18,12">
+          <StackPanel VerticalAlignment="Center" Spacing="3">
+            <TextBlock Text="Evolução da pressão" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource PressioTextBrush}" />
+            <TextBlock Text="{Binding PatientName}" Foreground="{DynamicResource PressioMutedBrush}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="secondary-button" Content="Fechar" Command="{Binding AnalysisCommand}" CommandParameter="Fechar" VerticalAlignment="Center" />
+        </Grid>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="14,4,14,40" Spacing="12">
+            <WrapPanel HorizontalAlignment="Center">
+              <Button Classes="segment" Classes.selected="{Binding AnalysisMode, Converter={StaticResource Eq}, ConverterParameter='Semana'}" Content="Semana" Command="{Binding AnalysisCommand}" CommandParameter="Semana" Padding="14,10" />
+              <Button Classes="segment" Classes.selected="{Binding AnalysisMode, Converter={StaticResource Eq}, ConverterParameter='Mês'}" Content="Mês" Command="{Binding AnalysisCommand}" CommandParameter="Mês" Padding="14,10" />
+              <Button Classes="segment" Classes.selected="{Binding AnalysisMode, Converter={StaticResource Eq}, ConverterParameter='Intervalo'}" Content="Intervalo" Command="{Binding AnalysisCommand}" CommandParameter="Intervalo" Padding="14,10" />
+            </WrapPanel>
+            <StackPanel IsVisible="{Binding CustomAnalysis}" Spacing="6">
+              <CalendarDatePicker SelectedDate="{Binding AnalysisFrom}" PlaceholderText="Data inicial" HorizontalAlignment="Stretch" />
+              <CalendarDatePicker SelectedDate="{Binding AnalysisUntil}" PlaceholderText="Data final" HorizontalAlignment="Stretch" />
+              <Button Classes="primary-button" Content="Aplicar intervalo" Command="{Binding AnalysisCommand}" CommandParameter="Aplicar" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+              <TextBlock Text="{Binding RangeError}" Foreground="{DynamicResource PressioTextBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Grid ColumnDefinitions="44,*,44">
+              <Button Classes="icon-button" Content="‹" FontSize="26" Command="{Binding AnalysisCommand}" CommandParameter="Anterior" AutomationProperties.Name="Período anterior" Width="44" Height="44" />
+              <TextBlock Grid.Column="1" Text="{Binding PeriodLabel}" FontWeight="SemiBold" Foreground="{DynamicResource PressioTextBrush}" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+              <Button Grid.Column="2" Classes="icon-button" Content="›" FontSize="26" Command="{Binding AnalysisCommand}" CommandParameter="Próximo" IsEnabled="{Binding CanAdvance}" AutomationProperties.Name="Próximo período" Width="44" Height="44" />
+            </Grid>
+            <Border Background="{DynamicResource PressioSurfaceBrush}" CornerRadius="16" Padding="12">
+              <StackPanel Spacing="10">
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource PressureChart}" IsVisible="{Binding HasChartReadings}" HorizontalContentAlignment="Stretch" FontSize="14" />
+                <TextBlock Text="Sem aferições neste período." IsVisible="{Binding !HasChartReadings}" Foreground="{DynamicResource PressioMutedBrush}" />
+                <WrapPanel IsVisible="{Binding HasChartReadings}">
+                  <CheckBox Content="Médias tracejadas" IsChecked="{Binding ShowMeans}" Margin="0,0,14,0" />
+                  <CheckBox Content="Batimentos" IsChecked="{Binding ShowPulse}" />
+                </WrapPanel>
+                <StackPanel IsVisible="{Binding ShowPulse}" Spacing="4">
+                  <TextBlock Text="{Binding PulseCaption}" TextWrapping="Wrap" Foreground="{DynamicResource PressioMutedBrush}" />
+                  <Viewbox MaxHeight="130" Stretch="Uniform" IsVisible="{Binding HasPulsePlot}">
+                    <Canvas Width="500" Height="90">
+                      <Path Data="{Binding PulsePlot}" Stroke="{DynamicResource PressioPrimaryBrush}" StrokeThickness="3" StrokeLineCap="Round" />
+                    </Canvas>
+                  </Viewbox>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+            <Border Background="{DynamicResource PressioSurfaceBrush}" CornerRadius="16" Padding="14">
+              <StackPanel Spacing="10">
+                <TextBlock Text="Resumo do período" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource PressioTextBrush}" />
+                <TextBlock Text="Período em andamento · dados até hoje" IsVisible="{Binding PeriodInProgress}" TextWrapping="Wrap" Foreground="{DynamicResource PressioMutedBrush}" FontSize="13" />
+                <TextBlock Text="{Binding PreviousLabel}" FontSize="13" Foreground="{DynamicResource PressioMutedBrush}" TextWrapping="Wrap" />
+                <Grid ColumnDefinitions="1.5*,*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="4">
+                  <TextBlock Grid.Column="1" Text="Seleção" HorizontalAlignment="Right" FontWeight="SemiBold" Foreground="{DynamicResource PressioPrimaryBrush}" />
+                  <TextBlock Grid.Column="2" Text="Anterior" HorizontalAlignment="Right" Foreground="{DynamicResource PressioMutedBrush}" />
+                  <TextBlock Grid.Row="1" Text="Pressão média" TextWrapping="Wrap" Foreground="{DynamicResource PressioTextBrush}" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CurrentSummary.Pressure}" TextAlignment="Right" TextWrapping="Wrap" Foreground="{DynamicResource PressioPrimaryBrush}" />
+                  <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding PreviousSummary.Pressure}" TextAlignment="Right" TextWrapping="Wrap" Foreground="{DynamicResource PressioMutedBrush}" />
+                  <TextBlock Grid.Row="2" Text="FC média" TextWrapping="Wrap" Foreground="{DynamicResource PressioTextBrush}" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CurrentSummary.Pulse}" TextAlignment="Right" TextWrapping="Wrap" Foreground="{DynamicResource PressioPrimaryBrush}" />
+                  <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding PreviousSummary.Pulse}" TextAlignment="Right" TextWrapping="Wrap" Foreground="{DynamicResource PressioMutedBrush}" />
+                  <TextBlock Grid.Row="3" Text="Aferições" TextWrapping="Wrap" Foreground="{DynamicResource PressioTextBrush}" />
+                  <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CurrentSummary.Count}" TextAlignment="Right" TextWrapping="Wrap" Foreground="{DynamicResource PressioPrimaryBrush}" />
+                  <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding PreviousSummary.Count}" TextAlignment="Right" TextWrapping="Wrap" Foreground="{DynamicResource PressioMutedBrush}" />
+                  <TextBlock Grid.Row="4" Text="Dias com dados" TextWrapping="Wrap" Foreground="{DynamicResource PressioTextBrush}" />
+                  <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding CurrentSummary.Days}" TextAlignment="Right" TextWrapping="Wrap" Foreground="{DynamicResource PressioPrimaryBrush}" />
+                  <TextBlock Grid.Row="4" Grid.Column="2" Text="{Binding PreviousSummary.Days}" TextAlignment="Right" TextWrapping="Wrap" Foreground="{DynamicResource PressioMutedBrush}" />
+                </Grid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
     <Grid Grid.RowSpan="2" IsVisible="{Binding IsPatientDialogVisible}" Background="#8A171A2F">
       <Border Width="480" MaxHeight="520" HorizontalAlignment="Center" VerticalAlignment="Center" Background="{DynamicResource PressioSurfaceBrush}" CornerRadius="18" BoxShadow="0 12 40 0 #40171A2F">
         <Grid RowDefinitions="Auto,*">

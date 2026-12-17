@@ -30,6 +30,7 @@ public sealed class HealthExportCoordinator
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
             CREATE TABLE IF NOT EXISTS Automatic (Id INTEGER PRIMARY KEY CHECK(Id=1), Patient TEXT, Since INTEGER);
+            CREATE TABLE IF NOT EXISTS LastExport (Patient TEXT PRIMARY KEY, SentUtc INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS Sent (SyncId TEXT PRIMARY KEY, Version INTEGER NOT NULL);
             SELECT Patient, Since FROM Automatic WHERE Id=1;
             """;
@@ -66,6 +67,33 @@ public sealed class HealthExportCoordinator
         _since = since;
     }
 
+    public int PendingCount => PatientSyncId is { } patient ? Pending(patient, null).Count : 0;
+
+    public DateTime? LastExport(string patient)
+    {
+        using var db = Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT SentUtc FROM LastExport WHERE Patient=$patient";
+        cmd.Parameters.AddWithValue("$patient", patient);
+        return cmd.ExecuteScalar() is long ticks ? new DateTime(ticks, DateTimeKind.Utc).ToLocalTime() : null;
+    }
+
+    private IReadOnlyList<HealthReading> Pending(string patient, IReadOnlySet<long>? ids)
+    {
+        var readings = _measurements.GetHealthReadings(patient, ids == null ? _since : 0);
+        if (readings.Count == 0) return readings;
+        var sent = new Dictionary<string, long>();
+        using (var db = Open())
+        using (var cmd = db.CreateCommand())
+        {
+            cmd.CommandText = "SELECT SyncId, Version FROM Sent";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read()) sent[reader.GetString(0)] = reader.GetInt64(1);
+        }
+        return readings.Where(r => (ids == null || ids.Contains(r.LocalId))
+            && r.Version > sent.GetValueOrDefault(r.SyncId)).ToList();
+    }
+
     public Task<int> SendPendingAsync() => PatientSyncId is { } id
         ? SendAsync(id, null) : Task.FromResult(0);
 
@@ -79,18 +107,7 @@ public sealed class HealthExportCoordinator
         try
         {
             if (generation != _generation || !_service.IsSupported) return 0;
-            var readings = _measurements.GetHealthReadings(patient, ids == null ? _since : 0);
-            if (readings.Count == 0) return 0;
-            var sent = new Dictionary<string, long>();
-            using (var db = Open())
-            using (var cmd = db.CreateCommand())
-            {
-                cmd.CommandText = "SELECT SyncId, Version FROM Sent";
-                using var reader = cmd.ExecuteReader();
-                while (reader.Read()) sent[reader.GetString(0)] = reader.GetInt64(1);
-            }
-            var pending = readings.Where(r => (ids == null || ids.Contains(r.LocalId))
-                && r.Version > sent.GetValueOrDefault(r.SyncId));
+            var pending = Pending(patient, ids);
             int count = 0;
             // A falta de permissão para batimentos não deve bloquear aferições sem pulso.
             foreach (var batch in pending.GroupBy(r => r.HeartRate.HasValue)
@@ -110,6 +127,14 @@ public sealed class HealthExportCoordinator
                 {
                     id.Value = r.SyncId;
                     version.Value = r.Version;
+                    cmd.ExecuteNonQuery();
+                }
+                if (_service.LastBatchWritten)
+                {
+                    cmd.Parameters.Clear();
+                    cmd.CommandText = "INSERT OR REPLACE INTO LastExport VALUES ($patient,$utc)";
+                    cmd.Parameters.AddWithValue("$patient", patient);
+                    cmd.Parameters.AddWithValue("$utc", DateTime.UtcNow.Ticks);
                     cmd.ExecuteNonQuery();
                 }
                 transaction.Commit();

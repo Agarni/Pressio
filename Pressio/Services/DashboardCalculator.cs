@@ -45,8 +45,8 @@ public static class DashboardCalculator
         return $"{subset.Count}x  ·  média {BloodPressureMeasurement.Format(systolic, diastolic)}";
     }
 
-    // Filtra por período (para relatórios): Todo / 7 / 30 / personalizado, limitado a 30 registros.
-    public static (List<BloodPressureMeasurement> Items, bool Truncated) FilterByPeriod(
+    // Filtra por período (para relatórios): Todo / 7 / 30 / personalizado.
+    public static List<BloodPressureMeasurement> FilterByPeriod(
         IEnumerable<BloodPressureMeasurement> items, string period, DateTime? start, DateTime? end)
     {
         IEnumerable<BloodPressureMeasurement> query = items;
@@ -65,9 +65,6 @@ public static class DashboardCalculator
                 if (end is { } e) query = query.Where(m => m.MeasuredAt.Date <= e.Date);
                 break;
         }
-        var list = query.OrderByDescending(m => m.MeasuredAt).ToList();
-        var truncated = list.Count > 30;
-        if (truncated) list = list.Take(30).ToList();
-        return (list.OrderBy(m => m.MeasuredAt).ToList(), truncated);
+        return query.OrderBy(m => m.MeasuredAt).ToList();
     }
 }

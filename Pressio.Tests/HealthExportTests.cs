@@ -151,4 +151,25 @@ public sealed class HealthExportTests : IDisposable
     }
 
     public void Dispose() => Directory.Delete(_dir, true);
+
+    [Fact]
+    public async Task StatusTracksPendingAndLastConfirmedWritePerProfile()
+    {
+        var health = Coordinator();
+        health.Configure(_profile);
+        _phone.Add(Reading(), _owner);
+        Assert.Equal(1, health.PendingCount);
+        _store.Fail = true;
+        await health.SendPendingAsync();
+        Assert.Null(health.LastExport(_profile));
+        Assert.Equal(1, Coordinator().PendingCount);
+        _store.Fail = false;
+        await health.SendPendingAsync();
+        var last = health.LastExport(_profile);
+        Assert.NotNull(last);
+        Assert.Equal(0, Coordinator().PendingCount);
+        Assert.Null(health.LastExport("outro"));
+        await health.SendPendingAsync();
+        Assert.Equal(last, Coordinator().LastExport(_profile));
+    }
 }

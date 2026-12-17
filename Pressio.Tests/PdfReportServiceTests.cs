@@ -35,7 +35,7 @@ public class PdfReportServiceTests
         var path = Temp();
         try
         {
-            PdfReportService.Export(path, patient, readings, "Últimos 7 dias", truncated: false);
+            PdfReportService.Export(path, patient, readings, "Últimos 7 dias");
             var bytes = File.ReadAllBytes(path);
             Assert.NotEmpty(bytes);
             Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
@@ -57,5 +57,19 @@ public class PdfReportServiceTests
             Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
         }
         finally { if (File.Exists(path)) File.Delete(path); }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(136)]
+    public void ExportPaginatesFullHistoryWithMedicationGroups(int count)
+    {
+        var items = Readings(count, DateTime.Today)
+            .Select((m, i) => m with { MedicationName = $"Exemplo {i % 3}" }).ToList();
+        using var stream = new MemoryStream();
+        PdfReportService.Export(stream, new Patient(1, "Teste"), items, "Todo o histórico");
+        var pdf = System.Text.Encoding.ASCII.GetString(stream.ToArray());
+        var pages = System.Text.RegularExpressions.Regex.Matches(pdf, @"/Type\s*/Page\b").Count;
+        Assert.True(count == 1 ? pages == 1 : pages >= 4);
     }
 }

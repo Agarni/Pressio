@@ -156,11 +156,15 @@ O dashboard deverá mostrar:
 - Fatores associados às medições;
 - Frequência cardíaca média, quando disponível.
 
+A análise ampliada permite navegar entre períodos, escolher um intervalo e exibir linhas de média e batimentos. Os resumos semanais e mensais comparam pressão média, frequência cardíaca média, quantidade de aferições e dias com dados com o período anterior. Semanas começam na segunda-feira. O painel indica períodos em andamento.
+
 Gráficos previstos: linha temporal, comparação de médias, calendário de registros e contagem dos fatores contextuais registrados.
 
 ### 4.6 Relatórios
 
 Exportação em PDF e CSV, com filtros por paciente, período, horário, medicação e contexto. O PDF deverá conter resumo, gráficos, tabela de aferições e observações, utilizando linguagem amigável e podendo incluir os valores técnicos em uma legenda.
+
+O PDF inclui todo o período filtrado, médias por horário e resumo por medicação registrada. A tabela ocupa quantas páginas forem necessárias. A interface mostra o estado da nuvem e a última sincronização. No iPhone, também mostra a última gravação no Saúde, pendências automáticas e opção de repetir o envio em caso de falha.
 
 No iPhone, o usuário pode enviar aferições filtradas ao Saúde ou ativar o envio automático para um único perfil confirmado neste aparelho. O envio automático inclui aferições criadas ou editadas após a ativação, inclusive pelo desktop quando sincronizadas no iPhone. Reenvios devem evitar duplicatas. Exclusões no Pressio não apagam dados no Saúde.
 

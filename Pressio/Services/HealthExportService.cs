@@ -11,6 +11,7 @@ public interface IHealthExportService
 {
     // true quando a plataforma tem HealthKit (iOS). Android (Health Connect) virá depois.
     bool IsSupported { get; }
+    bool LastBatchWritten => true;
 
     // Pede permissão ao usuário para escrever pressão arterial (HealthKit).
     Task<bool> RequestAuthorizationAsync();

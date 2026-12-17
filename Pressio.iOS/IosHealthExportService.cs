@@ -14,6 +14,7 @@ public sealed class IosHealthExportService : IHealthExportService
     private static readonly HKUnit MmHg = HKUnit.FromString("mmHg");
     private static readonly HKUnit Bpm = HKUnit.FromString("count/min");
     public bool IsSupported => HKHealthStore.IsHealthDataAvailable;
+    public bool LastBatchWritten { get; private set; }
     public string? LastError { get; private set; }
 
     private static HKQuantityType? Systolic => HKQuantityType.Create(HKQuantityTypeIdentifier.BloodPressureSystolic);
@@ -69,6 +70,7 @@ public sealed class IosHealthExportService : IHealthExportService
     public async Task<bool> ExportAsync(IReadOnlyList<HealthReading> readings)
     {
         LastError = null;
+        LastBatchWritten = false;
         if (readings.Count == 0) return true;
         if (Systolic is not { } systolic || Diastolic is not { } diastolic || HeartRate is not { } heartRate ||
             HKCorrelationType.Create(HKCorrelationTypeIdentifier.BloodPressure) is not { } corrType) return false;
@@ -109,6 +111,7 @@ public sealed class IosHealthExportService : IHealthExportService
             LastError = error?.LocalizedDescription;
             completion.TrySetResult(ok);
         });
-        return await completion.Task;
+        LastBatchWritten = await completion.Task;
+        return LastBatchWritten;
     }
 }

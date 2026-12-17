@@ -14,6 +14,8 @@ public sealed record ChartPointLabel(string Text, int X, int Y, int Width, doubl
 
 public sealed record ChartReading(BloodPressureMeasurement Measurement, Point Systolic, Point Diastolic)
 {
+    public bool HasPulse => Measurement.HeartRate.HasValue;
+    public string PulseText => $"{Measurement.HeartRate} bpm";
     public Thickness UpperOffset => new(Systolic.X - 8, Systolic.Y - 8, 0, 0);
     public Thickness LowerOffset => new(Diastolic.X - 8, Diastolic.Y - 8, 0, 0);
 }
