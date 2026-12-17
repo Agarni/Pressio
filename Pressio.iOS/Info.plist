@@ -58,9 +58,9 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Permita o acesso às fotos para ler uma imagem do monitor de pressão.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Usamos o Saúke para enviar suas medições de pressão arterial.</string>
+	<string>Conferimos as medições enviadas pelo Pressio para evitar duplicatas.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Usamos o Saúde para salvar suas medições de pressão arterial.</string>
+	<string>O Pressio salva sua pressão arterial e frequência cardíaca no Saúde, inclusive após sincronizar com o computador.</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

@@ -89,6 +89,37 @@ public sealed class MeasurementRepository
 
     public void Delete(long id) { using var connection = Open(); using var command = connection.CreateCommand(); command.CommandText = "UPDATE BloodPressureMeasurements SET Deleted=1, UpdatedAtUtc=$updatedAt WHERE Id=$id"; command.Parameters.AddWithValue("$updatedAt", DateTime.UtcNow.ToString("O")); command.Parameters.AddWithValue("$id", id); command.ExecuteNonQuery(); }
 
+    public string? GetPatientSyncId(long id)
+    {
+        using var connection = Open();
+        return ScalarString(connection, "SELECT SyncId FROM Patients WHERE Id=$id AND Deleted=0", id) as string;
+    }
+
+    // O histórico da interface tem filtros e limite de 100 registros. A fila do Saúde não.
+    public IReadOnlyList<HealthReading> GetHealthReadings(string patientSyncId, long since)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT m.Id, m.SyncId, m.UpdatedAtUtc, m.Systolic, m.Diastolic, m.MeasuredAtUtc, m.HeartRate
+            FROM BloodPressureMeasurements m JOIN Patients p ON p.Id=m.PatientId
+            WHERE p.SyncId=$patient AND m.PatientSyncId=p.SyncId AND p.Deleted=0 AND m.Deleted=0
+            ORDER BY m.MeasuredAtUtc
+            """;
+        command.Parameters.AddWithValue("$patient", patientSyncId);
+        using var reader = command.ExecuteReader();
+        var items = new List<HealthReading>();
+        while (reader.Read())
+        {
+            var version = ParseDateTime(reader, 2).UtcTicks;
+            if (version <= since) continue;
+            items.Add(new HealthReading(reader.GetInt64(0), reader.GetString(1), version,
+                reader.GetInt32(3), reader.GetInt32(4), ParseDateTime(reader, 5).UtcDateTime,
+                reader.IsDBNull(6) ? null : reader.GetInt32(6)));
+        }
+        return items;
+    }
+
     public IReadOnlyList<SyncPatient> GetSyncPatients()
     {
         using var connection = Open(); using var command = connection.CreateCommand();

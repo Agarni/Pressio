@@ -198,6 +198,12 @@
             <TextBlock Text="Relatório do usuário" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource PressioTextBrush}" />
             <TextBlock Text="Exporte o histórico para compartilhar em uma consulta, ou envie para o app Saúde." FontSize="14" Foreground="{DynamicResource PressioMutedBrush}" TextWrapping="Wrap" />
             <Button Classes="primary-button" Content="Mais opções de relatório" Command="{Binding ShowReportOptionsCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="18" Margin="0,6,0,0" />
+            <StackPanel IsVisible="{Binding IsHealthExportAvailable}" Spacing="8">
+              <TextBlock Text="App Saúde" FontWeight="SemiBold" FontSize="17" Foreground="{DynamicResource PressioTextBrush}" />
+              <TextBlock Text="{Binding HealthStatus}" TextWrapping="Wrap" FontSize="14" Foreground="{DynamicResource PressioMutedBrush}" />
+              <Button Classes="secondary-button" Content="{Binding HealthAction}" Command="{Binding ToggleHealthCommand}"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12" />
+            </StackPanel>
           </StackPanel>
         </Border>
       </StackPanel>

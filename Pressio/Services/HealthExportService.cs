@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 
 namespace Pressio.Services;
 
-public sealed record HealthReading(int Systolic, int Diastolic, DateTime MeasuredAt, int? HeartRate = null);
+public sealed record HealthReading(long LocalId, string SyncId, long Version, int Systolic, int Diastolic,
+    DateTime MeasuredAt, int? HeartRate);
 
 public interface IHealthExportService
 {

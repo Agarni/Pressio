@@ -162,6 +162,8 @@ Gráficos previstos: linha temporal, comparação de médias, calendário de reg
 
 Exportação em PDF e CSV, com filtros por paciente, período, horário, medicação e contexto. O PDF deverá conter resumo, gráficos, tabela de aferições e observações, utilizando linguagem amigável e podendo incluir os valores técnicos em uma legenda.
 
+No iPhone, o usuário pode enviar aferições filtradas ao Saúde ou ativar o envio automático para um único perfil confirmado neste aparelho. O envio automático inclui aferições criadas ou editadas após a ativação, inclusive pelo desktop quando sincronizadas no iPhone. Reenvios devem evitar duplicatas. Exclusões no Pressio não apagam dados no Saúde.
+
 ### 4.7 Lembretes
 
 - Lembretes recorrentes de aferição;

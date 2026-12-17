@@ -20,7 +20,7 @@ using ReactiveUI.Binding;
 
 namespace Pressio.ViewModels;
 
-public class MainViewModel : ViewModelBase
+public partial class MainViewModel : ViewModelBase
 {
     private enum SyncMode { Startup, Manual, Periodic }
     private const int SyncIntervalMinutes = 2;
@@ -416,12 +416,14 @@ public class MainViewModel : ViewModelBase
         ExportCsvCommand = ReactiveCommand.CreateFromTask(ExportCsv);
         ExportPdfCommand = ReactiveCommand.CreateFromTask(ExportPdf);
         ExportLetterCommand = ReactiveCommand.CreateFromTask(ExportLetter);
+        InitializeHealthExport();
         SendToHealthCommand = ReactiveCommand.CreateFromTask(SendToHealth);
         ShowReportOptionsCommand = ReactiveCommand.CreateFromTask(ShowReportOptions);
         BackupCommand = ReactiveCommand.CreateFromTask(Backup);
         RestoreCommand = ReactiveCommand.CreateFromTask(Restore);
         LoadAppSettings();
         ReloadPatients();
+        if (IsHealthExportAvailable) Dispatcher.UIThread.Post(RetryHealthExport, DispatcherPriority.Background);
         // Prioriza a primeira renderização dos dados locais antes de iniciar a rede.
         if (_supabase.IsAuthenticated)
             Dispatcher.UIThread.Post(() =>
@@ -584,6 +586,7 @@ public class MainViewModel : ViewModelBase
             _ = Notifications.Service.CancelAsync(reminder.Id);
         // Apaga SOMENTE no dispositivo (DELETE real no banco local — NÃO gera tombstones,
         // então a nuvem não é afetada; ao entrar de novo o sync restaura).
+        DisableHealthExport();
         _measurementRepository.ClearAllData();
         _reminderRepository.ClearAllData();
         _settingsRepository.ClearAuthSession();
@@ -680,6 +683,7 @@ public class MainViewModel : ViewModelBase
         ReloadPatients(); // A seleção do usuário já recarrega as medições.
         ReloadReminders();
         RescheduleEnabledReminders();
+        RetryHealthExport();
         if (showMessage) ShowMessage(msg);
         return _syncService.Serialize(merged);
     }
@@ -731,6 +735,7 @@ public class MainViewModel : ViewModelBase
         SelectedMeasurement = null;
         _editingMeasurement = false;
         ReloadMeasurements();
+        RetryHealthExport();
     }
 
     private void DeleteSelectedMeasurement()
@@ -807,6 +812,7 @@ public class MainViewModel : ViewModelBase
         if (string.IsNullOrWhiteSpace(path)) { Notify("Restauração cancelada."); return; }
         try
         {
+            DisableHealthExport();
             File.Copy(path, PressioDatabase.Path, overwrite: true);
             ReloadPatients();
             ReloadMeasurements();
@@ -827,6 +833,7 @@ public class MainViewModel : ViewModelBase
         var last = _settingsRepository.GetLastPatientId();
         SelectedPatient = last != 0 && Patients.FirstOrDefault(p => p.Id == last) is { } p ? p : Patients.FirstOrDefault();
         if (IsProfileListVisible) RefreshProfileList();
+        RefreshHealthStatus();
     }
 
     private async Task ShowReportOptions()
@@ -843,40 +850,6 @@ public class MainViewModel : ViewModelBase
             case "Exportar CSV": await ExportCsv(); break;
             case var c when c == healthLabel: await SendToHealth(); break;
         }
-    }
-
-    private async Task SendToHealth()
-    {
-        if (SelectedPatient is null || Measurements.Count == 0) { Notify("Não há medições para enviar."); return; }
-        if (!HealthExport.Service.IsSupported) { Notify("Esta plataforma ainda não suporta o app Saúde."); return; }
-        if (!await HealthExport.Service.RequestAuthorizationAsync())
-        {
-            ShowHealthError();
-            return;
-        }
-        var readings = Measurements
-            .OrderBy(m => m.MeasuredAt)
-            .Select(m => new HealthReading(m.Systolic, m.Diastolic, m.MeasuredAt, m.HeartRate))
-            .ToList();
-        if (!await HealthExport.Service.ExportAsync(readings))
-        {
-            ShowHealthError();
-            return;
-        }
-        Notify($"{readings.Count} medição(ões) de {SelectedPatient!.Name} enviada(s) ao app Saúde.", "App Saúde");
-    }
-
-    private void ShowHealthError()
-    {
-        // O AltStore reassina o app sem a capability HealthKit (bug conhecido do AltSign),
-        // então o erro real é "Missing ... entitlement" e não uma permissão negada pelo usuário.
-        var error = HealthExport.Service.LastError;
-        var entitlementMissing = error is not null
-            && error.Contains("entitlement", StringComparison.OrdinalIgnoreCase);
-        Notify(entitlementMissing
-            ? "Esta instalação (via AltStore) não inclui a permissão do HealthKit, por isso não consegue enviar ao app Saúde. Use a build do Xcode ou do TestFlight para esse recurso."
-            : "Não foi possível enviar ao app Saúde. Verifique em Ajustes → Saúde → Pressio se a permissão foi concedida.",
-            "App Saúde");
     }
 
     private async Task ExportCsv()

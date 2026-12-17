@@ -21,6 +21,8 @@ public partial class AppDelegate : AvaloniaAppDelegate<App>
         // Sincroniza na nuvem antes de o app ir para segundo plano (tempo limitado — melhor esforço).
         NSNotificationCenter.DefaultCenter.AddObserver(UIApplication.DidEnterBackgroundNotification,
             n => { _ = App.Main?.SyncNowFromHost(); });
+        NSNotificationCenter.DefaultCenter.AddObserver(UIApplication.DidBecomeActiveNotification,
+            n => App.Main?.RetryHealthExport());
         return base.CustomizeAppBuilder(builder)
             .WithInterFont()
             .UseReactiveUI(_ => { });
