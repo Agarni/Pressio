@@ -8,7 +8,6 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.IO;
 using System.Threading.Tasks;
-using Microsoft.Data.Sqlite;
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -109,6 +108,7 @@ public partial class MainViewModel : ViewModelBase
     private bool _isPatientFormVisible;
     private BloodPressureMeasurement? _selectedMeasurement;
     private bool _editingMeasurement;
+    private long _editingId;
     private bool _isSettingsVisible;
     private bool _isProfileListVisible;
     private long? _pendingDeletePatientId;
@@ -299,7 +299,7 @@ public partial class MainViewModel : ViewModelBase
     public ReactiveCommand<Unit, Unit> RestoreCommand { get; private set; } = null!;
     public Interaction<ExportFileRequest, IStorageFile?> ExportFileInteraction { get; } = new();
     public Interaction<string, bool> OpenExportInteraction { get; } = new();
-    public Interaction<Unit, string?> OpenFileInteraction { get; } = new();
+    public Interaction<Unit, IStorageFile?> OpenFileInteraction { get; } = new();
     public Interaction<Unit, string?> FolderPickerInteraction { get; } = new();
     public Interaction<Unit, Unit> SyncNowInteraction { get; } = new();
     public ReactiveCommand<Unit, Unit> EditPatientCommand { get; private set; } = null!;
@@ -324,6 +324,9 @@ public partial class MainViewModel : ViewModelBase
     {
         ShowMeasurementFormCommand = ReactiveCommand.Create(() =>
         {
+            _formPatient = SelectedPatient?.Id;
+            MeasurementForm.PrepareQuickEntry(_sourceMeasurements.FirstOrDefault(),
+                _formPatient is long patient ? _measurementRepository.FrequentNotes(patient) : Array.Empty<string>());
             _editingMeasurement = false;
             MeasurementForm.IsEditMode = false;
             MeasurementForm.BloodPressureInput = string.Empty;
@@ -348,11 +351,11 @@ public partial class MainViewModel : ViewModelBase
             MeasurementForm.BloodPressureInput = string.Empty;
             MeasurementForm.MeasurementError = string.Empty;
         });
-        SaveMeasurementCommand = ReactiveCommand.Create(SaveMeasurement);
+        SaveMeasurementCommand = ReactiveCommand.CreateFromTask(SaveMeasurement);
         DeleteMeasurementCommand = ReactiveCommand.Create(DeleteSelectedMeasurement);
         EditCardMeasurementCommand = ReactiveCommand.Create<BloodPressureMeasurement>(m => { SelectedMeasurement = m; EditSelectedMeasurement(); });
         DeleteCardMeasurementCommand = ReactiveCommand.Create<BloodPressureMeasurement>(m => { SelectedMeasurement = m; DeleteSelectedMeasurement(); });
-        MeasurementForm.SaveRequested += SaveMeasurement;
+        MeasurementForm.SaveRequested += () => { _ = SaveMeasurement(); };
         MeasurementForm.CancelRequested += () => { IsMeasurementFormVisible = false; };
         EditMeasurementCommand = ReactiveCommand.Create(EditSelectedMeasurement);
         ShowPatientFormCommand = ReactiveCommand.Create(ShowNewPatientForm);
@@ -370,6 +373,7 @@ public partial class MainViewModel : ViewModelBase
         Settings.ApplyRequested += ApplySettings;
         Settings.CancelRequested += () => { IsSettingsVisible = false; };
         Settings.BackupRequested += () => { _ = Backup(); };
+        Settings.RestoreVersionRequested += v => { _ = RestoreBackup(v); };
         Settings.RestoreRequested += () => { _ = Restore(); };
         Settings.ChooseDirectoryRequested += () => { _ = ChooseSyncDirectory(); };
         Settings.SaveSupabaseRequested += SaveSupabaseConfig;
@@ -427,6 +431,9 @@ public partial class MainViewModel : ViewModelBase
         RefreshDiagnostics();
         ReloadPatients();
         if (IsHealthExportAvailable) Dispatcher.UIThread.Post(RetryHealthExport, DispatcherPriority.Background);
+        _ = RunDailyBackup();
+        Signal.Interval(TimeSpan.FromHours(1), RxSchedulers.MainThreadScheduler)
+            .Subscribe(_tick => { _ = RunDailyBackup(); });
         // Prioriza a primeira renderização dos dados locais antes de iniciar a rede.
         if (_supabase.IsAuthenticated)
             Dispatcher.UIThread.Post(() =>
@@ -588,9 +595,12 @@ public partial class MainViewModel : ViewModelBase
         var message = hasUnsynced
             ? "Há alterações neste aparelho que ainda não foram sincronizadas com a nuvem. Ao sair, TODOS os dados do aparelho serão apagados e o que não está na nuvem se perderá. Deseja continuar?"
             : "Ao sair, os dados deste aparelho serão apagados (o que está na nuvem é mantido). Deseja continuar?";
-        var confirm = await Dialog.ConfirmAsync("Sair e limpar este aparelho", message, "Sim, sair", "Cancelar");
+        var confirm = await Dialog.ConfirmAsync("Sair e limpar este aparelho", message + " As cópias locais automáticas também serão excluídas.", "Sim, sair", "Cancelar");
         if (!confirm) return;
 
+        if (_backupBusy || _syncInProgress) { Notify("Aguarde o backup ou a sincronização e tente novamente."); return; }
+        try { _backups.ClearLocal(); RefreshBackups(); }
+        catch (Exception) { Notify("Não foi possível remover as cópias locais. Tente sair novamente."); return; }
         // Cancela notificações dos lembretes antes de apagar.
         foreach (var reminder in _reminderRepository.GetAll())
             _ = Notifications.Service.CancelAsync(reminder.Id);
@@ -696,6 +706,7 @@ public partial class MainViewModel : ViewModelBase
         ReloadReminders();
         RescheduleEnabledReminders();
         RetryHealthExport();
+        _ = RunDailyBackup();
         if (showMessage) ShowMessage(msg);
         return _syncService.Serialize(merged);
     }
@@ -706,9 +717,31 @@ public partial class MainViewModel : ViewModelBase
     public void ShowMessage(string message) => _ = Dialog.ShowInfoAsync("Pressio", message);
     public void Notify(string message, string title = "Pressio") => _ = Dialog.ShowInfoAsync(title, message);
 
-    private void SaveMeasurement()
+    private bool _savingMeasurement;
+    private long? _formPatient;
+
+    private async Task SaveMeasurement()
     {
-        if (!BloodPressureParser.TryParse(MeasurementForm.BloodPressureInput, out var parsed, out var error))
+        if (_savingMeasurement || !IsMeasurementFormVisible) return;
+        _savingMeasurement = true;
+        try { await SaveEntry(); }
+        catch (Exception ex) { Notify("Não foi possível concluir o registro: " + ex.Message); }
+        finally { _savingMeasurement = false; }
+    }
+
+    private async Task SaveEntry()
+    {
+        if (SelectedPatient is not { } owner || owner.Id != _formPatient)
+        {
+            Notify("Confira o usuário ativo e abra o formulário novamente.");
+            return;
+        }
+        string? series = null;
+        var valid = MeasurementForm.IsSeries
+            ? MeasurementSeries.TryCalculate(MeasurementForm.BloodPressureInput, MeasurementForm.SecondInput,
+                MeasurementForm.ThirdInput, out var parsed, out series, out var error)
+            : BloodPressureParser.TryParse(MeasurementForm.BloodPressureInput, out parsed, out error);
+        if (!valid)
         {
             var msg = error ?? "Não foi possível interpretar a pressão.";
             MeasurementForm.MeasurementError = msg;
@@ -727,17 +760,21 @@ public partial class MainViewModel : ViewModelBase
         var context = MeasurementForm.SelectedContext();
         var medicationName = MeasurementForm.SelectedMedicationName == "—" ? null : MeasurementForm.SelectedMedicationName?.Trim();
         var measurement = new BloodPressureMeasurement(parsed!.Systolic, parsed.Diastolic, measuredAt, MeasurementForm.MedicationTiming, string.IsNullOrWhiteSpace(MeasurementForm.Notes) ? null : MeasurementForm.Notes.Trim(), context, heartRate, MeasurementForm.AtRest, MeasurementForm.ParseArm(), MeasurementForm.ParsePosition(), 0, medicationName);
-        if (_editingMeasurement && SelectedMeasurement is { Id: > 0 } existing)
+        if (series != null) measurement = measurement with { Notes = measurement.Notes == null ? series : series + "\n" + measurement.Notes };
+        if (_editingMeasurement)
         {
-            measurement = measurement with { Id = existing.Id };
-            _measurementRepository.Update(measurement);
+            if (_editingId <= 0) return;
+            measurement = measurement with { Id = _editingId };
         }
-        else
+        if (_measurementRepository.HasPossibleDuplicate(owner.Id, measurement))
         {
-            if (SelectedPatient is null) { var msg = "Cadastre ou selecione um usuário antes de salvar."; MeasurementForm.MeasurementError = msg; Notify(msg, "Nenhum usuário"); return; }
-            var id = _measurementRepository.Add(measurement, SelectedPatient.Id);
-            measurement = measurement with { Id = id };
+            if (!await Dialog.ConfirmAsync("Possível duplicidade",
+                $"Já existe uma aferição de {measurement.DisplayValue} para {owner.Name} com até dois minutos de diferença. Deseja salvar mesmo assim?",
+                "Salvar", "Revisar")) return;
+            if (!IsMeasurementFormVisible || SelectedPatient?.Id != owner.Id) return;
         }
+        if (_editingMeasurement) _measurementRepository.Update(measurement);
+        else _measurementRepository.Add(measurement, owner.Id);
         IsMeasurementFormVisible = false;
         MeasurementForm.BloodPressureInput = measurement.Systolic / 10d + "/" + measurement.Diastolic / 10d;
         MeasurementForm.MeasurementError = string.Empty;
@@ -748,6 +785,7 @@ public partial class MainViewModel : ViewModelBase
         _editingMeasurement = false;
         ReloadMeasurements();
         RetryHealthExport();
+        _ = RunDailyBackup();
     }
 
     private void DeleteSelectedMeasurement()
@@ -793,48 +831,6 @@ public partial class MainViewModel : ViewModelBase
         else if (IsProfileListVisible)
         {
             RefreshProfileList();
-        }
-    }
-
-    private async Task Backup()
-    {
-        var file = await ExportFileInteraction.Handle(new ExportFileRequest($"pressio-backup-{DateTime.Now:yyyyMMdd-HHmmss}.db", ".db", "Backup", _settingsRepository.GetLastExportDirectory()));
-        if (file is null) { Notify("Backup cancelado."); return; }
-        var path = TryLocalPath(file);
-        try
-        {
-            if (File.Exists(path)) File.Delete(path);
-            using var connection = new SqliteConnection($"Data Source={PressioDatabase.Path}");
-            connection.Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = $"VACUUM INTO '{path.Replace("'", "''")}'";
-            command.ExecuteNonQuery();
-            _settingsRepository.SaveLastExportDirectory(Path.GetDirectoryName(path) ?? string.Empty);
-            Notify("Backup criado com sucesso.");
-        }
-        catch (Exception ex)
-        {
-            Notify("Não foi possível criar o backup: " + ex.Message);
-        }
-    }
-
-    private async Task Restore()
-    {
-        var path = await OpenFileInteraction.Handle(Unit.Default);
-        if (string.IsNullOrWhiteSpace(path)) { Notify("Restauração cancelada."); return; }
-        try
-        {
-            DisableHealthExport();
-            File.Copy(path, PressioDatabase.Path, overwrite: true);
-            ReloadPatients();
-            ReloadMeasurements();
-            ReloadReminders();
-            LoadAppSettings();
-            Notify("Backup restaurado com sucesso.");
-        }
-        catch (Exception ex)
-        {
-            Notify("Não foi possível restaurar o backup: " + ex.Message);
         }
     }
 
@@ -1089,6 +1085,9 @@ public partial class MainViewModel : ViewModelBase
     private void EditSelectedMeasurement()
     {
         if (SelectedMeasurement is not { } measurement) return;
+        _formPatient = SelectedPatient?.Id;
+        MeasurementForm.PrepareQuickEntry(null, _formPatient is long patient ? _measurementRepository.FrequentNotes(patient) : Array.Empty<string>());
+        _editingId = measurement.Id;
         _editingMeasurement = true;
         MeasurementForm.IsEditMode = true;
         MeasurementForm.BloodPressureInput = $"{measurement.Systolic}/{measurement.Diastolic}";

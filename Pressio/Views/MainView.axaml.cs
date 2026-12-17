@@ -137,7 +137,7 @@ public partial class MainView : UserControl
                 AllowMultiple = false,
                 FileTypeFilter = new[] { new FilePickerFileType("Backup") { Patterns = new[] { "*.db" } } }
             });
-            ctx.SetOutput(files.Count > 0 ? files[0].TryGetLocalPath() : null);
+            ctx.SetOutput(files.Count > 0 ? files[0] : null);
         });
 
         vm.FolderPickerInteraction.RegisterHandler(async ctx =>

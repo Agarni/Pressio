@@ -21,6 +21,7 @@ public static class StorageWriter
         public async Task<bool> WriteAsync(IStorageFile file, byte[] bytes)
         {
             await using var s = await file.OpenWriteAsync();
+            if (s.CanSeek && s.Length > bytes.Length) s.SetLength(bytes.Length);
             s.Write(bytes, 0, bytes.Length);
             return true;
         }

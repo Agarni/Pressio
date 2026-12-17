@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.IO;
 using Microsoft.Data.Sqlite;
@@ -68,6 +69,44 @@ public sealed class MeasurementRepository
         command.Parameters.AddWithValue("$patient", patientId); command.Parameters.AddWithValue("$patientSync", patientSyncId); BindMeasurement(command, measurement);
         command.Parameters.AddWithValue("$syncId", Guid.NewGuid().ToString("D")); command.Parameters.AddWithValue("$updatedAt", DateTime.UtcNow.ToString("O"));
         return (long)(command.ExecuteScalar() ?? 0L);
+    }
+
+    public IReadOnlyList<string> FrequentNotes(long patientId)
+    {
+        using var db = Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            SELECT Notes FROM BloodPressureMeasurements
+            WHERE PatientId=$patient AND Deleted=0 AND Notes IS NOT NULL
+            ORDER BY MeasuredAtUtc DESC
+            """;
+        cmd.Parameters.AddWithValue("$patient", patientId);
+        using var rows = cmd.ExecuteReader();
+        var notes = new List<string>();
+        while (rows.Read())
+            foreach (var text in rows.GetString(0).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                if (!text.StartsWith(MeasurementSeries.Prefix, StringComparison.Ordinal)) notes.Add(text);
+        return notes.GroupBy(n => n, StringComparer.CurrentCultureIgnoreCase)
+            .OrderByDescending(g => g.Count()).Take(5).Select(g => g.Key).ToList();
+    }
+
+    public bool HasPossibleDuplicate(long patientId, BloodPressureMeasurement reading)
+    {
+        using var db = Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            SELECT MeasuredAtUtc FROM BloodPressureMeasurements
+            WHERE PatientId=$patient AND Id<>$id AND Deleted=0 AND Systolic=$sys AND Diastolic=$dia
+            """;
+        cmd.Parameters.AddWithValue("$patient", patientId);
+        cmd.Parameters.AddWithValue("$id", reading.Id);
+        cmd.Parameters.AddWithValue("$sys", reading.Systolic);
+        cmd.Parameters.AddWithValue("$dia", reading.Diastolic);
+        using var rows = cmd.ExecuteReader();
+        var utc = reading.MeasuredAt.ToUniversalTime();
+        while (rows.Read())
+            if ((ParseDateTime(rows, 0).UtcDateTime - utc).Duration() <= TimeSpan.FromMinutes(2)) return true;
+        return false;
     }
 
     public IReadOnlyList<BloodPressureMeasurement> GetRecent(long patientId, int limit = 100)

@@ -22,7 +22,7 @@ public partial class AppDelegate : AvaloniaAppDelegate<App>
         NSNotificationCenter.DefaultCenter.AddObserver(UIApplication.DidEnterBackgroundNotification,
             n => { _ = App.Main?.SyncNowFromHost(); });
         NSNotificationCenter.DefaultCenter.AddObserver(UIApplication.DidBecomeActiveNotification,
-            n => App.Main?.RetryHealthExport());
+            n => { App.Main?.RetryHealthExport(); _ = App.Main?.RunDailyBackup(); });
         return base.CustomizeAppBuilder(builder)
             .WithInterFont()
             .UseReactiveUI(_ => { });

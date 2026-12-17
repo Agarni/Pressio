@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Unit = ReactiveUI.Primitives.RxVoid;
 using ReactiveUI;
+using Pressio.Services;
 
 namespace Pressio.ViewModels;
 
@@ -12,6 +13,10 @@ public sealed class SettingsViewModel : ViewModelBase
         ApplyCommand = ReactiveCommand.Create(() => ApplyRequested?.Invoke());
         CancelCommand = ReactiveCommand.Create(() => CancelRequested?.Invoke());
         BackupCommand = ReactiveCommand.Create(() => BackupRequested?.Invoke());
+        RestoreVersionCommand = ReactiveCommand.Create(() =>
+        {
+            if (SelectedVersion != null) RestoreVersionRequested?.Invoke(SelectedVersion);
+        });
         RestoreCommand = ReactiveCommand.Create(() => RestoreRequested?.Invoke());
         SelectPrimaryColorCommand = ReactiveCommand.Create<string>(color => SelectedPrimaryColor = color);
         ChooseDirectoryCommand = ReactiveCommand.Create(() => ChooseDirectoryRequested?.Invoke());
@@ -23,6 +28,15 @@ public sealed class SettingsViewModel : ViewModelBase
         ForgotPasswordCommand = ReactiveCommand.Create(() => ForgotPasswordRequested?.Invoke());
     }
 
+    public event Action<BackupVersion>? RestoreVersionRequested;
+    public ReactiveCommand<Unit, Unit> RestoreVersionCommand { get; }
+    private string _backupStatus = "", _backupHistory = "";
+    private IReadOnlyList<BackupVersion> _versions = Array.Empty<BackupVersion>();
+    private BackupVersion? _selectedVersion;
+    public string BackupStatus { get => _backupStatus; set => this.RaiseAndSetIfChanged(ref _backupStatus, value); }
+    public string BackupHistory { get => _backupHistory; set => this.RaiseAndSetIfChanged(ref _backupHistory, value); }
+    public IReadOnlyList<BackupVersion> Versions { get => _versions; set => this.RaiseAndSetIfChanged(ref _versions, value); }
+    public BackupVersion? SelectedVersion { get => _selectedVersion; set => this.RaiseAndSetIfChanged(ref _selectedVersion, value); }
     public event Action? ApplyRequested;
     public event Action? CancelRequested;
     public event Action? BackupRequested;

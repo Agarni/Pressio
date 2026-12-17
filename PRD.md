@@ -115,6 +115,10 @@ Dados adicionais:
 
 O aplicativo não deverá exigir que o usuário conheça ou preencha diretamente os termos “sistólica” e “diastólica”. Esses nomes poderão aparecer apenas em detalhes técnicos, relatórios ou configurações avançadas.
 
+Em uma nova medição, “Usar anterior” preenche a pressão, medicação, repouso, braço e posição da última aferição do usuário, com data e hora atuais. Frequência cardíaca, observações e contexto não são copiados. Até cinco observações frequentes ficam disponíveis para inserção rápida. Quando os dois valores de pressão coincidem com outra aferição do usuário em até dois minutos, oferecer revisão ou confirmação.
+
+“Calcular média” aceita duas ou três pressões consecutivas e mostra o resultado antes de salvar. A média arredondada é a única aferição registrada. As leituras originais ficam nas observações.
+
 ### 4.3 Contexto da aferição
 
 Opções rápidas, selecionáveis por ícones ou chips:
@@ -270,7 +274,8 @@ Persistência atual: SQLite com `Microsoft.Data.Sqlite` puro (sem Entity Framewo
 - Gráficos de evolução;
 - Exportação PDF e CSV;
 - Lembretes locais;
-- Backup manual;
+- Backup manual externo e cópia local automática no primeiro uso de cada dia com dados disponíveis. Manter sete versões diárias, três pré-restaurações e o histórico das dez operações mais recentes.
+- Verificar a integridade da cópia SQLite e confirmar a recuperação de todos os usuários do aparelho. A restauração cria antes uma cópia de segurança. A sincronização e a exportação automática ao Saúde exigem reativação após a recuperação. As versões locais são removidas ao sair da conta.
 - Tema claro e escuro;
 - Sistema de temas com cor primária personalizável;
 - Android, iOS e desktop.

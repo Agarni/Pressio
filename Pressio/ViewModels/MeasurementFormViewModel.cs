@@ -9,10 +9,11 @@ using ReactiveUI;
 
 namespace Pressio.ViewModels;
 
-public sealed class MeasurementFormViewModel : ViewModelBase
+public sealed partial class MeasurementFormViewModel : ViewModelBase
 {
     public MeasurementFormViewModel()
     {
+        RepeatCommand = ReactiveCommand.Create(RepeatPrevious);
         SaveCommand = ReactiveCommand.Create(() => SaveRequested?.Invoke());
         CancelCommand = ReactiveCommand.Create(() => CancelRequested?.Invoke());
         CapturePhotoCommand = ReactiveCommand.CreateFromTask(CaptureFromPhotoAsync);
@@ -92,14 +93,19 @@ public sealed class MeasurementFormViewModel : ViewModelBase
     public string BloodPressureInput
     {
         get => _bloodPressureInput;
-        set { if (_bloodPressureInput != value) { _bloodPressureInput = value; this.RaisePropertyChanged(nameof(BloodPressureInput)); MeasurementError = string.Empty; } }
+        set { if (_bloodPressureInput != value) { _bloodPressureInput = value; this.RaisePropertyChanged(nameof(BloodPressureInput)); RefreshAverage(); } }
     }
 
     private string _measurementError = string.Empty;
-    public string MeasurementError { get => _measurementError; set => this.RaiseAndSetIfChanged(ref _measurementError, value); }
+    public bool HasError => !string.IsNullOrEmpty(MeasurementError);
+    public string MeasurementError
+    {
+        get => _measurementError;
+        set { this.RaiseAndSetIfChanged(ref _measurementError, value); this.RaisePropertyChanged(nameof(HasError)); }
+    }
 
     private MedicationTiming _medicationTiming = MedicationTiming.NotInformed;
-    public MedicationTiming MedicationTiming { get => _medicationTiming; set => this.RaiseAndSetIfChanged(ref _medicationTiming, value); }
+    public MedicationTiming MedicationTiming { get => _medicationTiming; set { if (value == _medicationTiming) return; this.RaiseAndSetIfChanged(ref _medicationTiming, value); this.RaisePropertyChanged(nameof(SelectedMedicationOption)); } }
     public string SelectedMedicationOption
     {
         get => MedicationTiming switch
