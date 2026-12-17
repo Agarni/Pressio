@@ -332,5 +332,12 @@ UPDATE BloodPressureMeasurements SET SyncId = lower(hex(randomblob(16))) WHERE S
 UPDATE BloodPressureMeasurements SET PatientSyncId = (SELECT SyncId FROM Patients WHERE Patients.Id = BloodPressureMeasurements.PatientId) WHERE PatientSyncId IS NULL OR PatientSyncId = '';
 UPDATE BloodPressureMeasurements SET UpdatedAtUtc = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE UpdatedAtUtc IS NULL OR UpdatedAtUtc = '';";
         backfill.ExecuteNonQuery();
+        using var indexes = connection.CreateCommand();
+        indexes.CommandText = """
+            CREATE INDEX IF NOT EXISTS IX_Measurements_Patient_Date ON BloodPressureMeasurements(PatientId, MeasuredAtUtc DESC) WHERE Deleted=0;
+            CREATE INDEX IF NOT EXISTS IX_Measurements_SyncId ON BloodPressureMeasurements(SyncId);
+            CREATE INDEX IF NOT EXISTS IX_Patients_SyncId ON Patients(SyncId);
+            """;
+        indexes.ExecuteNonQuery();
     }
 }
