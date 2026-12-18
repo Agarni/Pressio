@@ -8,6 +8,8 @@
 
 **Decisão de interação (v1.2):** formulários de pacientes, aferições e preferências serão exibidos em diálogo modal centralizado em desktop e tablets com tela física a partir de 11 polegadas. Em celulares, cada formulário abrirá como uma tela própria, com retorno explícito à tela anterior.
 
+**Atualização visual:** a tela inicial usa a cor de destaque selecionada em superfícies inspiradas em vidro colorido. Abas Evolução e Registros organizam o conteúdo da tela inicial, com o relatório na aba Registros. O efeito é desenhado pelo Avalonia.
+
 **Decisão visual (v1.3):** o botão primário adotará o comportamento de alto contraste inspirado no VS Code: preenchimento sólido, bordas discretas, texto branco, hover apenas mais claro e estado pressionado mais escuro. Nenhum estado poderá reduzir o contraste ou tornar o controle visualmente invisível.
 
 ## 0. Estado de implementação e roadmap

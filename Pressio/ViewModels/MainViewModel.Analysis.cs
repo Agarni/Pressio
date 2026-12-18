@@ -13,6 +13,20 @@ namespace Pressio.ViewModels;
 public partial class MainViewModel
 {
     private bool _analysisOpen, _showMeans = true, _showPulse;
+    private bool _showEvolution = true;
+    public bool ShowEvolution
+    {
+        get => _showEvolution;
+        private set
+        {
+            if (_showEvolution == value) return;
+            this.RaiseAndSetIfChanged(ref _showEvolution, value);
+            this.RaisePropertyChanged(nameof(ShowRecords));
+        }
+    }
+    public bool ShowRecords => !ShowEvolution;
+    public ReactiveCommand<string, Unit> SelectHomeTabCommand { get; private set; } = null!;
+
     private ReadingPeriod _period;
     private DateTime? _from, _until;
     private string _mode = "", _rangeError = "";

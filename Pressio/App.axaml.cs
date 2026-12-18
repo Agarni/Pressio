@@ -36,6 +36,38 @@ public partial class App : Application
         app.Resources["PressioPrimaryHoverBrush"] = new SolidColorBrush(Color.Parse(hover));
         app.Resources["PressioPrimaryPressedBrush"] = new SolidColorBrush(Color.Parse(pressed));
         var dark = appearance == "Escuro";
+        var accent = Color.Parse(baseColor);
+        static Color Mix(Color a, Color b, double amount) => Color.FromRgb(
+            (byte)(a.R * (1 - amount) + b.R * amount),
+            (byte)(a.G * (1 - amount) + b.G * amount),
+            (byte)(a.B * (1 - amount) + b.B * amount));
+        var surface = Color.Parse(dark ? "#222438" : "#FFFFFF");
+        var hero = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+            GradientStops = new GradientStops
+            {
+                new GradientStop(Mix(surface, accent, dark ? 0.24 : 0.10), 0),
+                new GradientStop(surface, 0.58),
+                new GradientStop(Mix(surface, accent, dark ? 0.36 : 0.20), 1)
+            }
+        };
+        app.Resources["PressioActionBrush"] = new LinearGradientBrush
+        {
+            Opacity = 0.88,
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+            GradientStops = new GradientStops
+            {
+                new GradientStop(Color.Parse(baseColor), 0),
+                new GradientStop(Color.Parse(pressed), 1)
+            }
+        };
+        app.Resources["PressioHeroBrush"] = hero;
+        app.Resources["PressioNavigationSelectedBrush"] = new SolidColorBrush(Mix(surface, accent, dark ? 0.35 : 0.20));
+        app.Resources["PressioGlassBrush"] = new SolidColorBrush(Mix(surface, accent, dark ? 0.20 : 0.09));
+
         app.Resources["PressioBackgroundBrush"] = new SolidColorBrush(Color.Parse(dark ? "#171827" : "#F7F7FC"));
         app.Resources["PressioSurfaceBrush"] = new SolidColorBrush(Color.Parse(dark ? "#222438" : "#FFFFFF"));
         app.Resources["PressioTextBrush"] = new SolidColorBrush(Color.Parse(dark ? "#F2F3FF" : "#242B4A"));

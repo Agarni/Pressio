@@ -33,6 +33,17 @@ public partial class MainView : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        DesktopHomeScroll.SizeChanged += (_, e) => UpdateDesktopHomeLayout(e.NewSize.Width);
+    }
+
+    private void UpdateDesktopHomeLayout(double width)
+    {
+        if (width <= 0) return;
+        var compact = width < 900;
+        DesktopHomeGrid.ColumnDefinitions = compact ? new ColumnDefinitions("*") : new ColumnDefinitions("320,*");
+        DesktopHomeGrid.RowDefinitions = compact ? new RowDefinitions("Auto,Auto") : new RowDefinitions("Auto");
+        Grid.SetColumn(DesktopHomeContent, compact ? 0 : 1);
+        Grid.SetRow(DesktopHomeContent, compact ? 1 : 0);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -64,6 +75,9 @@ public partial class MainView : UserControl
     {
         var top = TopLevel.GetTopLevel(this)?.InsetsManager?.SafeAreaPadding.Top ?? 0;
         Root.Padding = new Thickness(0, top, 0, 0);
+        var bottom = TopLevel.GetTopLevel(this)?.InsetsManager?.SafeAreaPadding.Bottom ?? 0;
+        MobileHomeScroll.Padding = new Thickness(0, 0, 0, bottom);
+
     }
 
     private void OnDataContextChanged(object? sender, EventArgs e)

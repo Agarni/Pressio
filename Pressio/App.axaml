@@ -10,6 +10,10 @@
         <SolidColorBrush x:Key="PressioPrimaryHoverBrush" Color="#6D6DE0" />
         <SolidColorBrush x:Key="PressioPrimaryPressedBrush" Color="#4848B3" />
         <SolidColorBrush x:Key="PressioBackgroundBrush" Color="#F7F7FC" />
+        <SolidColorBrush x:Key="PressioActionBrush" Color="#4848B3" />
+        <SolidColorBrush x:Key="PressioHeroBrush" Color="#F1EFFB" />
+        <SolidColorBrush x:Key="PressioNavigationSelectedBrush" Color="#DBD8F7" />
+        <SolidColorBrush x:Key="PressioGlassBrush" Color="#F0EFFB" />
         <SolidColorBrush x:Key="PressioSurfaceBrush" Color="#FFFFFF" />
         <SolidColorBrush x:Key="PressioTextBrush" Color="#242B4A" />
         <SolidColorBrush x:Key="PressioMutedBrush" Color="#73799B" />
@@ -83,8 +87,8 @@
         <!-- O FluentTheme aplica o hover no template interno; estes seletores
              mantêm o contraste também nesse nível visual. -->
         <Style Selector="Button.primary-button:pointerover /template/ Border#PART_LayoutRoot">
-            <Setter Property="Background" Value="#7474E2" />
-            <Setter Property="BorderBrush" Value="#7474E2" />
+            <Setter Property="Background" Value="{DynamicResource PressioPrimaryHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PressioPrimaryHoverBrush}" />
         </Style>
         <Style Selector="Button.primary-button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="TextElement.Foreground" Value="#FFFFFF" />
@@ -95,8 +99,8 @@
             <Setter Property="BorderBrush" Value="{DynamicResource PressioPrimaryPressedBrush}" />
         </Style>
         <Style Selector="Button.primary-button:pressed /template/ Border#PART_LayoutRoot">
-            <Setter Property="Background" Value="#4545B8" />
-            <Setter Property="BorderBrush" Value="#4545B8" />
+            <Setter Property="Background" Value="{DynamicResource PressioPrimaryPressedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PressioPrimaryPressedBrush}" />
         </Style>
         <Style Selector="Button.primary-button:disabled">
             <Setter Property="Background" Value="#B8B8D9" />

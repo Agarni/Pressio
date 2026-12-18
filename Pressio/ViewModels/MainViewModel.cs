@@ -421,6 +421,7 @@ public partial class MainViewModel : ViewModelBase
         ExportCsvCommand = ReactiveCommand.CreateFromTask(ExportCsv);
         ExportPdfCommand = ReactiveCommand.CreateFromTask(ExportPdf);
         ExportLetterCommand = ReactiveCommand.CreateFromTask(ExportLetter);
+        SelectHomeTabCommand = ReactiveCommand.Create<string>(tab => ShowEvolution = tab == "Evolução");
         AnalysisCommand = ReactiveCommand.Create<string>(ChangeAnalysis);
         InitializeHealthExport();
         SendToHealthCommand = ReactiveCommand.CreateFromTask(SendToHealth);
